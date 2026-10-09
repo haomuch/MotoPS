@@ -428,7 +428,6 @@ function createTireTexture() {
 let sharedChainPlateGeo = null;
 let sharedChainRollerGeo = null;
 let sharedChainPinOuterGeo = null;
-let sharedChainPinInnerGeo = null;
 
 function getChainGeometries() {
   if (sharedChainPlateGeo) return;
@@ -468,9 +467,6 @@ function getChainGeometries() {
 
   sharedChainPinOuterGeo = new THREE.CylinderGeometry(pinR, pinR, outerGap + 0.16, 14);
   sharedChainPinOuterGeo.rotateX(Math.PI / 2);
-
-  sharedChainPinInnerGeo = new THREE.CylinderGeometry(pinR, pinR, innerGap + 0.16, 14);
-  sharedChainPinInnerGeo.rotateX(Math.PI / 2);
 }
 
 // 高性能 InstancedMesh 链条组件
@@ -483,7 +479,6 @@ let scene, camera, renderer, controls;
 let assembly, iceGroup, carrierAssembly, ringGearMesh, sunGear, mg1Group, mg1RotorGroup, mg2Group, mg2Pinion, sumGear, frontSprocket, wheelGroup, outShaftGroup, chainGroup, rearSprocketMesh, chainHitProxy;
 let icePrimaryGear;
 const planetMeshes = [];
-let numLinks = NUM_CHAIN_LINKS;
 let chainPathGeom = null;
 let currentKine = null;
 
@@ -686,16 +681,21 @@ function initSceneAndModels() {
     chainInner: new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.90, roughness: 0.30 }),
     chainPin: new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.95, roughness: 0.15 }),
     chainSprocket: new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.88, roughness: 0.24 }),
-    axleBlock: new THREE.MeshStandardMaterial({ color: 0x0284c7, metalness: 0.82, roughness: 0.28 }),
     rubber: new THREE.MeshStandardMaterial({
       map: tireTexture,
       bumpMap: tireTexture,
       bumpScale: 0.22,
       color: 0x0a0c10,
       roughness: 0.82,
-      metalness: 0.08
+      metalness: 0.08,
+      side: THREE.DoubleSide
     }),
-    wheelRim: new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.92, roughness: 0.22 })
+    wheelRim: new THREE.MeshStandardMaterial({
+      color: 0x475569,
+      metalness: 0.92,
+      roughness: 0.22,
+      side: THREE.DoubleSide
+    })
   };
 
   assembly = new THREE.Group();
@@ -718,56 +718,97 @@ function initSceneAndModels() {
   sump.rotation.z = -0.20;
   iceGroup.add(sump);
 
-  const crankDeckSkirtGeo = new THREE.BoxGeometry(4.8, 2.2, 6.2);
+  const crankDeckSkirtGeo = new THREE.BoxGeometry(4.8, 2.6, 6.2);
   const crankDeckSkirt = new THREE.Mesh(crankDeckSkirtGeo, materials.aluminumCase);
   crankDeckSkirt.rotation.z = 25 * (Math.PI / 180);
-  crankDeckSkirt.position.set(-0.55, 1.25, -0.2);
+  crankDeckSkirt.position.set(-0.65, 1.45, -0.2);
   iceGroup.add(crankDeckSkirt);
 
+  // 典型 500cc 并列双缸 DOHC 引擎参数：缸径 67mm(R=1.21)，水套缸壁外径约91mm(R=1.65)，曲轴到缸顶总高约355mm
   const cylinderBank = new THREE.Group();
-  cylinderBank.rotation.z = 25 * (Math.PI / 180);
-  cylinderBank.position.set(-2.15 * Math.sin(25 * Math.PI / 180), 2.15 * Math.cos(25 * Math.PI / 180), -0.2);
+  const ICE_TILT = 25 * (Math.PI / 180);
+  const BANK_OFFSET = 2.60; // 曲轴中心至中箱分合基准面 (~72mm)
+  cylinderBank.rotation.z = ICE_TILT;
+  cylinderBank.position.set(-BANK_OFFSET * Math.sin(ICE_TILT), BANK_OFFSET * Math.cos(ICE_TILT), -0.2);
 
   const deckGeo = new THREE.BoxGeometry(5.0, 0.45, 6.2);
   const deckMesh = new THREE.Mesh(deckGeo, materials.aluminumCase);
   deckMesh.position.y = 0.225;
   cylinderBank.add(deckMesh);
 
+  // 缸心距 80mm (Z = ±1.45)，气缸行程 66.8mm 对应缸体高度约 168mm (高 6.1 单位)
   const zBores = [-1.45, 1.45];
-  const sharedFinGeo = new THREE.CylinderGeometry(2.35, 2.35, 0.14, 32);
+  const sharedFinGeo = new THREE.CylinderGeometry(1.88, 1.88, 0.15, 32); // 外散热/水套外廓直径约 104mm
   zBores.forEach((zb) => {
-    const singleCylGeo = new THREE.CylinderGeometry(1.95, 2.05, 5.4, 32);
+    // 气缸体套管 (对应 67mm 缸径，外壁直径 91mm，高度 6.1 单位)
+    const singleCylGeo = new THREE.CylinderGeometry(1.65, 1.62, 6.1, 32);
     const singleCyl = new THREE.Mesh(singleCylGeo, materials.aluminumCase);
-    singleCyl.position.set(0, 3.15, zb);
+    singleCyl.position.set(0, 3.50, zb);
     singleCyl.castShadow = true;
     cylinderBank.add(singleCyl);
 
-    for (let f = 0; f < 9; f++) {
+    // 11 组微散热导流片，疏朗匀称分布
+    for (let f = 0; f < 11; f++) {
       const fin = new THREE.Mesh(sharedFinGeo, materials.aluminumMachined);
-      fin.position.set(0, 1.35 + f * 0.50, zb);
+      fin.position.set(0, 1.0 + f * 0.48, zb);
       cylinderBank.add(fin);
     }
-
-    const plugGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.6, 20);
-    const plug = new THREE.Mesh(plugGeo, materials.steelShaft);
-    plug.position.set(0, 6.55, zb);
-    cylinderBank.add(plug);
   });
 
-  const headGeo = new THREE.BoxGeometry(5.1, 1.6, 6.4);
+  // 1. 一体化 DOHC 铸铝气缸盖本体 (厚度 2.1 单位 ≈ 58mm，覆盖燃烧室、气门道与凸轮轴轴承座)
+  const headGeo = new THREE.BoxGeometry(4.8, 2.1, 6.3);
   const headMesh = new THREE.Mesh(headGeo, materials.iceHead);
-  headMesh.position.y = 6.15;
+  headMesh.position.y = 7.60; // Y: 6.55 ~ 8.65
+  headMesh.castShadow = true;
   cylinderBank.add(headMesh);
 
-  const camCoverGeo = new THREE.CylinderGeometry(0.8, 0.8, 6.2, 24);
-  camCoverGeo.rotateX(Math.PI / 2);
-  const camCoverF = new THREE.Mesh(camCoverGeo, materials.aluminumMachined);
-  camCoverF.position.set(-1.1, 7.05, 0);
-  cylinderBank.add(camCoverF);
+  // 缸盖与气门室盖分合面加厚法兰周边密封垫圈凸唇
+  const flangeGasketGeo = new THREE.BoxGeometry(4.9, 0.12, 6.4);
+  const flangeGasket = new THREE.Mesh(flangeGasketGeo, materials.aluminumMachined);
+  flangeGasket.position.y = 8.71;
+  cylinderBank.add(flangeGasket);
 
-  const camCoverR = new THREE.Mesh(camCoverGeo, materials.aluminumMachined);
-  camCoverR.position.set(1.1, 7.05, 0);
-  cylinderBank.add(camCoverR);
+  // 2. 现代轻量化压铸铝/镁合金气门室罩盖总成 (低趴平底盖板，分合面 Y=8.77)
+  const valveCoverBaseGeo = new THREE.BoxGeometry(4.75, 0.38, 6.25);
+  const valveCoverBase = new THREE.Mesh(valveCoverBaseGeo, materials.aluminumMachined);
+  valveCoverBase.position.y = 8.96; // Y: 8.77 ~ 9.15
+  valveCoverBase.castShadow = true;
+  cylinderBank.add(valveCoverBase);
+
+  // 进排气双凸轮轴真实大曲率平缓拱顶 (恢复真实 500cc 凸轮轴包络外径 Φ=50mm 即 R=0.90；轴心深嵌于分合面 Y=8.78)
+  // 下半周沉于气缸盖内，顶盖仅微露平缓弧顶 (高出平盖面仅约 14.6mm，彻底兼顾真实 50mm 机械直径与跑车低趴扁平姿态)
+  const camLobeGeo = new THREE.CylinderGeometry(0.90, 0.90, 6.20, 32);
+  camLobeGeo.rotateX(Math.PI / 2);
+
+  const camLobeF = new THREE.Mesh(camLobeGeo, materials.aluminumMachined);
+  camLobeF.position.set(-1.25, 8.78, 0); // 排气侧大曲率拱顶 (拱顶最高点 9.68)
+  cylinderBank.add(camLobeF);
+
+  const camLobeR = new THREE.Mesh(camLobeGeo, materials.aluminumMachined);
+  camLobeR.position.set(1.25, 8.78, 0);  // 进气侧大曲率拱顶
+  cylinderBank.add(camLobeR);
+
+  // 紧凑型防水点火线圈盖帽与火花塞井 (低平嵌入两凸轮轴之间的中央凹谷沉孔内)
+  const coilCapGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.28, 16);
+  zBores.forEach((zb) => {
+    const coilCap = new THREE.Mesh(coilCapGeo, materials.steelShaft);
+    coilCap.position.set(0, 9.28, zb);
+    cylinderBank.add(coilCap);
+  });
+
+  // 气门室盖周边紧固法兰螺栓 (4 颗精细外角螺栓)
+  const coverBoltGeo = new THREE.CylinderGeometry(0.14, 0.14, 0.16, 12);
+  const boltPositions = [
+    [-1.9, 9.18, -2.6],
+    [-1.9, 9.18, 2.6],
+    [1.9, 9.18, -2.6],
+    [1.9, 9.18, 2.6]
+  ];
+  boltPositions.forEach(([bx, by, bz]) => {
+    const bolt = new THREE.Mesh(coverBoltGeo, materials.steelShaft);
+    bolt.position.set(bx, by, bz);
+    cylinderBank.add(bolt);
+  });
 
   iceGroup.add(cylinderBank);
 
@@ -1043,35 +1084,63 @@ function initSceneAndModels() {
   wheelGroup = new THREE.Group();
   wheelGroup.position.set(POS_REAR_WHEEL_X, POS_REAR_WHEEL_Y, 0);
 
-  // 160/60-R17 真实跑车胎: 外径 624mm (R_outer=11.30), 断面宽 160mm (W=5.80)
-  const tireGeo = new THREE.TorusGeometry(9.56, 1.74, 32, 80);
+  // 160/60-R17 真实跑车真空胎剖面 (LatheGeometry 完整封闭多边形截面，双向过盈包裹轮辋轮唇，彻底消除任何视角缝隙与透视)
+  // 点定义格式: Vector2(半径 R, 轮宽轴向 Z)
+  const tireProfile = [
+    // --- 右侧胎圈深入轮辋槽内与外侧紧密包裹 (Z < 0) ---
+    new THREE.Vector2(7.75, -1.80), // 0: 右侧胎圈根部 (深埋于轮辋内槽)
+    new THREE.Vector2(8.05, -2.35), // 1: 紧贴轮辋胎圈座内表面
+    new THREE.Vector2(8.32, -2.65), // 2: 紧贴轮辋轮唇内侧过渡面
+    new THREE.Vector2(8.62, -2.92), // 3: 胎圈外侧卡唇 (径向高出轮辋8.55，轴向覆盖-2.85，完全抱住轮辋右唇)
+    new THREE.Vector2(9.05, -2.98), // 4: 胎侧下段过渡，牢牢贴覆并包裹轮唇外侧
+    new THREE.Vector2(9.70, -2.96), // 5: 胎侧最宽处 (全宽 5.92 ≈ 163mm)
+    new THREE.Vector2(10.35, -2.65),// 6: 胎肩下过渡
+    new THREE.Vector2(10.85, -2.00),// 7: 胎肩大曲率弧
+    new THREE.Vector2(11.18, -1.15),// 8: 胎冠倾角过渡
+    new THREE.Vector2(11.30, 0.0),  // 9: 胎冠中心最高点 (外半径 11.30，外径 624mm)
+    new THREE.Vector2(11.18, 1.15), // 10: 左侧胎冠倾角过渡
+    new THREE.Vector2(10.85, 2.00), // 11: 左侧胎肩
+    new THREE.Vector2(10.35, 2.65), // 12: 左侧胎肩下过渡
+    new THREE.Vector2(9.70, 2.96),  // 13: 左侧胎侧最宽处 (Z > 0)
+    new THREE.Vector2(9.05, 2.98),  // 14: 左侧胎侧下段过渡
+    new THREE.Vector2(8.62, 2.92),  // 15: 左侧胎圈外侧卡唇 (完全抱住轮辋左唇)
+    new THREE.Vector2(8.32, 2.65),  // 16: 紧贴轮辋轮唇内侧过渡面
+    new THREE.Vector2(8.05, 2.35),  // 17: 紧贴轮辋胎圈座内表面
+    new THREE.Vector2(7.75, 1.80),  // 18: 左侧胎圈根部 (深埋于轮辋内槽)
+    // --- 内部闭合实体底线 (全线深埋于轮辋金属厚壁内部，形成完全封闭的橡胶实体，杜绝任何穿透透光) ---
+    new THREE.Vector2(7.40, 1.20),  // 19: 左侧内槽嵌底
+    new THREE.Vector2(7.28, 0.0),   // 20: 中央内槽嵌底 (半径7.28低于轮辋胎井7.35，形成坚实相交嵌入)
+    new THREE.Vector2(7.40, -1.20), // 21: 右侧内槽嵌底
+    new THREE.Vector2(7.75, -1.80)  // 22: [闭合点，严格等于点0] 完美闭合回到右侧胎圈根部！
+  ];
+  const tireGeo = new THREE.LatheGeometry(tireProfile, 64);
+  tireGeo.rotateX(Math.PI / 2);
   const tire = new THREE.Mesh(tireGeo, materials.rubber);
-  tire.scale.set(1.0, 1.0, 1.67);
   tire.castShadow = true;
+  tire.receiveShadow = true;
   wheelGroup.add(tire);
 
-  // 轮胎内圈完全封闭贴合衬垫 (彻底封死圆环管内径拱起造成的空隙，实现轮胎内侧与轮毂 100% 紧密无缝贴合)
-  const tireLinerGeo = new THREE.CylinderGeometry(8.05, 8.05, 5.75, 48, 1, true);
-  tireLinerGeo.rotateX(Math.PI / 2);
-  const tireLiner = new THREE.Mesh(tireLinerGeo, materials.rubber);
-  wheelGroup.add(tireLiner);
-
-  // 17 英寸高刚性轻量铝合金锻造实心轮辋 (全宽 5.80，外翻轮唇外径 8.50，完全包裹扣合胎圈，彻底消除缝隙与单薄感)
+  // 17 英寸高刚性轻量铝合金锻造实心轮辋 (首尾完全闭合实体，全宽 5.70，外翻轮唇外径 8.55，完全包裹扣合胎圈，彻底消除缝隙与单薄感)
   const rimPoints = [
-    new THREE.Vector2(8.50, -2.88), // 外侧凸出加厚翻边轮唇 (高出轮胎内圈并紧紧扣住胎侧)
-    new THREE.Vector2(8.40, -2.55),
-    new THREE.Vector2(8.10, -2.35), // 胎圈座支撑过盈贴合面
-    new THREE.Vector2(7.50, -1.30),
-    new THREE.Vector2(7.35, 0.0),   // 中央加强沉槽
-    new THREE.Vector2(7.50, 1.30),
-    new THREE.Vector2(8.10, 2.35),  // 胎圈座支撑过盈贴合面
-    new THREE.Vector2(8.40, 2.55),
-    new THREE.Vector2(8.50, 2.88),  // 内侧凸出加厚翻边轮唇 (全宽 5.76，与轮胎侧面绝对严密贴合)
-    new THREE.Vector2(7.80, 2.65),  // 实体轮圈侧壁
-    new THREE.Vector2(7.10, 2.20),  // 实体厚壁内表面 (厚度达 0.40 单位)
-    new THREE.Vector2(7.00, 0.0),
-    new THREE.Vector2(7.10, -2.20),
-    new THREE.Vector2(7.80, -2.65)
+    // --- 轮辋外表面（胎圈座与胎井） ---
+    new THREE.Vector2(8.55, -2.85), // 0: 右侧外翻轮唇外顶 (R=8.55, Z=-2.85)
+    new THREE.Vector2(8.38, -2.55), // 1: 右侧胎圈座外挡肩
+    new THREE.Vector2(8.10, -2.30), // 2: 右侧胎圈座平整承托面
+    new THREE.Vector2(7.98, -1.70), // 3: 右侧安全驼峰内坡
+    new THREE.Vector2(7.45, -1.25), // 4: 右侧落深胎井下坡
+    new THREE.Vector2(7.35, 0.0),   // 5: 轮辋中央落深胎井底面
+    new THREE.Vector2(7.45, 1.25),  // 6: 左侧落深胎井下坡
+    new THREE.Vector2(7.98, 1.70),  // 7: 左侧安全驼峰内坡
+    new THREE.Vector2(8.10, 2.30),  // 8: 左侧胎圈座平整承托面
+    new THREE.Vector2(8.38, 2.55),  // 9: 左侧胎圈座外挡肩
+    new THREE.Vector2(8.55, 2.85),  // 10: 左侧外翻轮唇外顶 (R=8.55, Z=2.85)
+    // --- 轮辋实体结构与内壁（封闭实心断面） ---
+    new THREE.Vector2(7.85, 2.75),  // 11: 左侧轮辋实体侧端面
+    new THREE.Vector2(7.10, 2.25),  // 12: 左侧轮辋内壁内角过渡
+    new THREE.Vector2(7.00, 0.0),   // 13: 轮辋内壁中心（与轮辐强固结合）
+    new THREE.Vector2(7.10, -2.25), // 14: 右侧轮辋内壁内角过渡
+    new THREE.Vector2(7.85, -2.75), // 15: 右侧轮辋实体侧端面
+    new THREE.Vector2(8.55, -2.85)  // 16: [闭合点，严格等于点0] 完美闭合右侧端面！
   ];
   const rimGeo = new THREE.LatheGeometry(rimPoints, 48);
   rimGeo.rotateX(Math.PI / 2);
@@ -1203,7 +1272,6 @@ function initSceneAndModels() {
 
   // --- I. 真实 520 滚子链条 (InstancedMesh 高性能实例化渲染，Draw Call 暴降 99%) ---
   chainPathGeom = computeChainGeometry();
-  numLinks = NUM_CHAIN_LINKS;
 
   chainGroup = new THREE.Group();
   chainGroup.position.set(0, 0, 4.2);
@@ -1300,7 +1368,7 @@ function initSceneAndModels() {
   // 交互部件元数据（精简核心参数与传动关系）
   interactiveMeshes.push(
     { mesh: icePrimaryGear, title: "曲轴输出齿轮 (40T)", desc: "40T (m=0.12)，驱动行星架输入大齿轮" },
-    { mesh: iceGroup, title: "500cc 发动机 (ICE)", desc: "双缸 DOHC，出轴直驱 40T 主动齿轮" },
+    { mesh: iceGroup, title: "500cc 发动机 (ICE)", desc: "双缸 DOHC，输出轴直驱 40T 主动齿轮" },
     { mesh: carrierInputGear, title: "行星架输入大齿轮 (68T)", desc: "68T (m=0.12)，初级减速比 1.70" },
     { mesh: outerFlange, title: "行星架承托挡板", desc: "刚性夹持 3 个 18T 行星轮" },
     { mesh: sunGear, title: "行星排太阳轮 (18T)", desc: "18T (m=0.09)，直连 MG1 进行调速分流" },
@@ -1368,8 +1436,8 @@ function updateChainLinks(distanceTraveled) {
   const outerZ = 0.72 / 2; // 0.36
   const innerZ = 0.46 / 2; // 0.23
 
-  for (let k = 0; k < numLinks; k++) {
-    // 严格以 CHAIN_PITCH 为物理间距 (g.totalLen === numLinks * CHAIN_PITCH 严丝合缝)
+  for (let k = 0; k < NUM_CHAIN_LINKS; k++) {
+    // 严格以 CHAIN_PITCH 为物理间距 (g.totalLen === NUM_CHAIN_LINKS * CHAIN_PITCH 严丝合缝)
     const nominalOffset = k * CHAIN_PITCH;
     let s = (nominalOffset + distanceTraveled + phaseAlignOffset) % g.totalLen;
     if (s < 0) s += g.totalLen;

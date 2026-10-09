@@ -87,13 +87,19 @@ button {
 .max-w-4xl { max-width: 56rem; }
 .w-2 { width: 0.5rem; }
 .h-2 { height: 0.5rem; }
+.w-2\.5 { width: 0.625rem; }
+.h-2\.5 { height: 0.625rem; }
 .w-3 { width: 0.75rem; }
 .h-3 { height: 0.75rem; }
+.w-4 { width: 1rem; }
 .h-4 { height: 1rem; }
+.w-6 { width: 1.5rem; }
+.h-6 { height: 1.5rem; }
 .w-\[1px\] { width: 1px; }
 .shrink-0 { flex-shrink: 0; }
 .min-w-0 { min-width: 0; }
 .overflow-hidden { overflow: hidden; }
+.object-cover { object-fit: cover; }
 .truncate {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -146,6 +152,7 @@ button {
 .border-slate-700\/40 { border-color: rgba(51, 65, 85, 0.4); }
 .border-slate-600\/50 { border-color: rgba(71, 85, 105, 0.5); }
 .border-sky-500\/30 { border-color: rgba(14, 165, 233, 0.3); }
+.border-sky-400\/30 { border-color: rgba(56, 189, 248, 0.3); }
 .border-sky-500\/40 { border-color: rgba(14, 165, 233, 0.4); }
 .border-amber-500\/30 { border-color: rgba(245, 158, 11, 0.3); }
 
