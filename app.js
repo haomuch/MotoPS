@@ -372,55 +372,99 @@ function createBrakeDiscMesh(radius, thickness) {
   return new THREE.Mesh(geometry, brakeMat);
 }
 
-// 程序化生成摩托车现代跑车真空胎贴图 (极简现代刀锋流线槽，仅8组疏朗大气，彻底消除蛇皮碎纹)
+// 程序化生成 160/60-R17 真实超级跑车真空胎贴图 (18 组交错流线型刀锋破水主槽、胎肩副槽、胎冠引流槽与立体倒角凹凸质感)
 function createTireTexture() {
   const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 512;
+  canvas.width = 2048;
+  canvas.height = 1024;
   const ctx = canvas.getContext('2d');
 
-  // 1. 哑光高级质感深黑底色
-  ctx.fillStyle = '#0a0d12';
+  // 1. 真实高级哑光橡胶深灰底色 (略带细腻质感，非死黑)
+  ctx.fillStyle = '#1c2128';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  // 2. 现代超级跑车半热熔胎经典风格：仅 8 组优雅舒朗的大气刀锋主排水槽，胎冠中心保持平整半热熔光头带
-  const numPatterns = 8;
-  const stepX = canvas.width / numPatterns;
+  // 2. 胎侧规格细刻线与防擦保护肋 (两侧 Y=55~85 和 Y=939~969)
+  ctx.lineWidth = 2;
+  const sideLines = [55, 70, 85, 939, 954, 969];
+  sideLines.forEach(sy => {
+    ctx.strokeStyle = '#0f1216';
+    ctx.beginPath();
+    ctx.moveTo(0, sy);
+    ctx.lineTo(canvas.width, sy);
+    ctx.stroke();
 
-  for (let i = 0; i < numPatterns; i++) {
+    ctx.strokeStyle = '#2d343e';
+    ctx.beginPath();
+    ctx.moveTo(0, sy + 1);
+    ctx.lineTo(canvas.width, sy + 1);
+    ctx.stroke();
+  });
+
+  // 3. 真实超级跑车半热熔 18 组纯净人字交错流线型刀锋破水主槽与副槽 (倍耐力经典交错设计，零杂线回勾)
+  const numUnits = 18;
+  const stepX = canvas.width / numUnits;
+  const midY = canvas.height / 2.0; // 512 (胎冠对称中心)
+
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  for (let i = -2; i <= numUnits + 2; i++) {
     const baseX = i * stepX;
 
-    ctx.strokeStyle = '#000000';
-    ctx.lineWidth = 14;
-    ctx.lineCap = 'round';
+    // --- 1. 右侧大曲率流线型刀锋主槽 (自 midY - 26 平滑起笔，向外斜掠至胎肩 Y=187) ---
+    const drawGrooveA = (width, color) => {
+      ctx.lineWidth = width;
+      ctx.strokeStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(baseX + 12, midY - 26);
+      ctx.bezierCurveTo(baseX + 42, midY - 95, baseX + 78, midY - 205, baseX + 120, midY - 325);
+      ctx.stroke();
+    };
+    drawGrooveA(18, '#323a47');
+    drawGrooveA(12, '#000000');
 
-    // 组 1: 左侧流线型斜向刀锋槽 (从 Y=244 优雅向外撇向胎肩 Y=195)
-    ctx.beginPath();
-    ctx.moveTo(baseX + 20, 244);
-    ctx.quadraticCurveTo(baseX + 60, 226, baseX + 100, 195);
-    ctx.stroke();
+    // 右侧胎肩流线伴随副槽
+    const drawSecA = (width, color) => {
+      ctx.lineWidth = width;
+      ctx.strokeStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(baseX + 68, midY - 165);
+      ctx.quadraticCurveTo(baseX + 96, midY - 245, baseX + 130, midY - 340);
+      ctx.stroke();
+    };
+    drawSecA(13, '#2d3542');
+    drawSecA(8, '#000000');
 
-    // 组 2: 右侧流线型斜向刀锋槽 (左右错开交替，从 Y=268 撇向胎肩 Y=317)
-    ctx.beginPath();
-    ctx.moveTo(baseX + stepX * 0.5 + 20, 268);
-    ctx.quadraticCurveTo(baseX + stepX * 0.5 + 60, 286, baseX + stepX * 0.5 + 100, 317);
-    ctx.stroke();
+    // --- 2. 左侧大曲率流线型刀锋主槽 (沿圆周方向错开半个相位 stepX*0.5，自 midY + 26 平滑起笔，向外掠至胎肩 Y=837) ---
+    const bxB = baseX + stepX * 0.5;
+    const drawGrooveB = (width, color) => {
+      ctx.lineWidth = width;
+      ctx.strokeStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(bxB + 12, midY + 26);
+      ctx.bezierCurveTo(bxB + 42, midY + 95, bxB + 78, midY + 205, bxB + 120, midY + 325);
+      ctx.stroke();
+    };
+    drawGrooveB(18, '#323a47');
+    drawGrooveB(12, '#000000');
 
-    // 凹槽内壁极微弱质感反光 (仅在槽内单侧淡淡勾勒，绝无双边斑马线杂乱感)
-    ctx.strokeStyle = '#1e293b';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(baseX + 22, 243);
-    ctx.quadraticCurveTo(baseX + 62, 225, baseX + 98, 196);
-    ctx.moveTo(baseX + stepX * 0.5 + 22, 269);
-    ctx.quadraticCurveTo(baseX + stepX * 0.5 + 62, 287, baseX + stepX * 0.5 + 98, 316);
-    ctx.stroke();
+    // 左侧胎肩流线伴随副槽 (同样错开半周期)
+    const drawSecB = (width, color) => {
+      ctx.lineWidth = width;
+      ctx.strokeStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(bxB + 68, midY + 165);
+      ctx.quadraticCurveTo(bxB + 96, midY + 245, baseX + 130 + stepX * 0.5, midY + 340);
+      ctx.stroke();
+    };
+    drawSecB(13, '#2d3542');
+    drawSecB(8, '#000000');
   }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.offset.set(0, 0.5);
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.anisotropy = 8;
   return tex;
 }
 
@@ -684,9 +728,9 @@ function initSceneAndModels() {
     rubber: new THREE.MeshStandardMaterial({
       map: tireTexture,
       bumpMap: tireTexture,
-      bumpScale: 0.22,
-      color: 0x0a0c10,
-      roughness: 0.82,
+      bumpScale: 0.35,
+      color: 0x222831,
+      roughness: 0.72,
       metalness: 0.08,
       side: THREE.DoubleSide
     }),
@@ -1115,6 +1159,39 @@ function initSceneAndModels() {
   ];
   const tireGeo = new THREE.LatheGeometry(tireProfile, 64);
   tireGeo.rotateX(Math.PI / 2);
+
+  // 物理弧长精确 UV 映射 (将 18 组跑车刀锋破水槽完美对齐映射至外露胎面，中央胎冠绝对居中，杜绝拉伸错位)
+  {
+    const pts = tireProfile;
+    const numPts = pts.length; // 23
+    const numSegs = 64;
+    // 计算外露表面 (点 4 至 点 14) 沿面累计物理距离
+    const dists = [0];
+    let totalLen = 0;
+    for (let i = 4; i < 14; i++) {
+      const dr = pts[i + 1].x - pts[i].x;
+      const dz = pts[i + 1].y - pts[i].y;
+      totalLen += Math.sqrt(dr * dr + dz * dz);
+      dists.push(totalLen);
+    }
+    const vTable = new Float32Array(numPts);
+    for (let i = 0; i < numPts; i++) {
+      if (i < 4) vTable[i] = 0.0;
+      else if (i <= 14) vTable[i] = dists[i - 4] / totalLen;
+      else vTable[i] = 1.0;
+    }
+
+    const uvAttr = tireGeo.attributes.uv;
+    for (let s = 0; s <= numSegs; s++) {
+      const u = s / numSegs;
+      for (let p = 0; p < numPts; p++) {
+        const idx = s * numPts + p;
+        uvAttr.setXY(idx, u, vTable[p]);
+      }
+    }
+    uvAttr.needsUpdate = true;
+  }
+
   const tire = new THREE.Mesh(tireGeo, materials.rubber);
   tire.castShadow = true;
   tire.receiveShadow = true;
