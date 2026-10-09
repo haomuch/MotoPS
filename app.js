@@ -473,40 +473,16 @@ function getChainGeometries() {
   sharedChainPinInnerGeo.rotateX(Math.PI / 2);
 }
 
-function createRollerLinkMesh(isOuter, plateMat, pinMat) {
-  getChainGeometries();
-  const linkGroup = new THREE.Group();
-  const pitch = CHAIN_PITCH;
-  const innerGap = 0.46;
-  const outerGap = 0.72;
-  const zSpread = isOuter ? outerGap : innerGap;
-
-  const plateLeft = new THREE.Mesh(sharedChainPlateGeo, plateMat);
-  plateLeft.position.z = zSpread / 2;
-  linkGroup.add(plateLeft);
-
-  const plateRight = new THREE.Mesh(sharedChainPlateGeo, plateMat);
-  plateRight.position.z = -zSpread / 2;
-  linkGroup.add(plateRight);
-
-  // 每个链节仅保留前销轴孔 (-pitch/2) 处的滚子与贯通销轴；
-  // 后销轴孔由相邻下一链节的前铰接构件自然穿接，彻底消除 100% 几何重叠与共面 Z-fighting
-  const roller = new THREE.Mesh(sharedChainRollerGeo, pinMat);
-  roller.position.set(-pitch / 2, 0, 0);
-  linkGroup.add(roller);
-
-  const pinMesh = new THREE.Mesh(sharedChainPinOuterGeo, pinMat);
-  pinMesh.position.set(-pitch / 2, 0, 0);
-  linkGroup.add(pinMesh);
-
-  return linkGroup;
-}
+// 高性能 InstancedMesh 链条组件
+let instancedOuterPlates = null;
+let instancedInnerPlates = null;
+let instancedRollers = null;
+let instancedPins = null;
 
 let scene, camera, renderer, controls;
-let assembly, iceGroup, carrierAssembly, ringGearMesh, sunGear, mg1Group, mg2Group, mg2Pinion, sumGear, frontSprocket, wheelGroup, outShaftGroup, chainGroup, rearSprocketMesh, chainHitProxy;
+let assembly, iceGroup, carrierAssembly, ringGearMesh, sunGear, mg1Group, mg1RotorGroup, mg2Group, mg2Pinion, sumGear, frontSprocket, wheelGroup, outShaftGroup, chainGroup, rearSprocketMesh, chainHitProxy;
 let icePrimaryGear;
 const planetMeshes = [];
-const chainLinks = [];
 let numLinks = NUM_CHAIN_LINKS;
 let chainPathGeom = null;
 let currentKine = null;
@@ -832,20 +808,25 @@ function initSceneAndModels() {
     mg1Group.add(rib);
   }
 
+  // MG1 转子与贯通轴总成 (独立于定子机壳旋转)
+  mg1RotorGroup = new THREE.Group();
+
   // MG1 / 太阳轮贯通轴：贯穿行星架中心轴孔，由齿轮轴孔内的套接轴承支承，左端伸出输入大齿轮端面；
   // 右端同样穿出电机壳体后端面 0.5，用以接入变速箱壳体支承轴承（轴承本体无需绘制）
   const mg1ShaftGeo = new THREE.CylinderGeometry(0.52, 0.52, 8.65, 24); // 组内 Z: -2.70 ~ 5.95
   mg1ShaftGeo.rotateX(Math.PI / 2);
   const mg1Shaft = new THREE.Mesh(mg1ShaftGeo, materials.steelShaft);
   mg1Shaft.position.set(0, 0, 1.625);
-  mg1Group.add(mg1Shaft);
+  mg1RotorGroup.add(mg1Shaft);
 
   // 贯通轴前端轴承锁紧螺母
   const shaftNutGeo = new THREE.CylinderGeometry(0.80, 0.80, 0.30, 6);
   shaftNutGeo.rotateX(Math.PI / 2);
   const shaftNut = new THREE.Mesh(shaftNutGeo, materials.steelShaft);
   shaftNut.position.set(0, 0, 6.05);
-  mg1Group.add(shaftNut);
+  mg1RotorGroup.add(shaftNut);
+
+  mg1Group.add(mg1RotorGroup);
   assembly.add(mg1Group);
 
   // 太阳轮 (18T, 内部模数 0.09, R=0.81)
@@ -930,6 +911,10 @@ function initSceneAndModels() {
   const pinCapGeo = new THREE.CylinderGeometry(0.27, 0.27, 0.06, 24);
   pinCapGeo.rotateX(Math.PI / 2);
 
+  // 行星齿轮共享几何体 (单例化避免重复执行 3 次高开销 Extrude 剖分)
+  const sharedPlanetBaseMesh = createExternalGearMesh(Z_PLANET, R_PLANET, 0.78, materials.planet, false, 0);
+  const sharedPlanetGeo = sharedPlanetBaseMesh.geometry;
+
   for (let i = 0; i < 3; i++) {
     const pinAngle = (i * Math.PI * 2) / 3;
     const px = Math.cos(pinAngle) * planetCenterDist;
@@ -950,8 +935,10 @@ function initSceneAndModels() {
     capInner.position.set(px, py, -0.63);
     carrierSpiderGroup.add(capInner);
 
-    // 行星齿轮 (厚度适度收放至 0.78，与双挡板内侧保持舒适空隙，彻底消除挤夹干涉)
-    const planetMesh = createExternalGearMesh(Z_PLANET, R_PLANET, 0.78, materials.planet, false, 0);
+    // 行星齿轮 (厚度 0.78，共享 Geometry)
+    const planetMesh = (i === 0) ? sharedPlanetBaseMesh : new THREE.Mesh(sharedPlanetGeo, materials.planet);
+    planetMesh.castShadow = true;
+    planetMesh.receiveShadow = true;
     planetMesh.position.set(px, py, 0);
     carrierSpiderGroup.add(planetMesh);
     planetMeshes.push({ mesh: planetMesh, index: i, angleOffset: pinAngle });
@@ -1165,22 +1152,7 @@ function initSceneAndModels() {
     wheelGroup.add(boltHead);
   }
 
-  const rearAxleGeo = new THREE.CylinderGeometry(0.55, 0.55, 12.8, 24);
-  rearAxleGeo.rotateX(Math.PI / 2);
-  const rearAxle = new THREE.Mesh(rearAxleGeo, materials.steelShaft);
-  wheelGroup.add(rearAxle);
-
-  const nutGeo = new THREE.CylinderGeometry(0.85, 0.85, 0.6, 6);
-  nutGeo.rotateX(Math.PI / 2);
-  const axleNut = new THREE.Mesh(nutGeo, materials.steelShaft);
-  axleNut.position.set(0, 0, 6.35);
-  wheelGroup.add(axleNut);
-
-  const axleHead = new THREE.Mesh(nutGeo, materials.steelShaft);
-  axleHead.position.set(0, 0, -6.35);
-  wheelGroup.add(axleHead);
-
-  // --- H. 摩托车铝合金后摇臂总成 (自适应精确后轴位置) ---
+  // --- H. 摩托车铝合金后摇臂总成 (自适应精确后轴位置与固定穿心大轴) ---
   const swingarmGroup = new THREE.Group();
   const armMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.85, roughness: 0.35 });
 
@@ -1209,22 +1181,43 @@ function initSceneAndModels() {
   brace.position.set(pivotX + 1.8, 2.9, 0.0);
   swingarmGroup.add(brace);
 
+  // 后轮固定穿心轴与左右锁紧螺母 (刚性支承于摇臂平叉，车轮在其上旋转)
+  const rearAxleGeo = new THREE.CylinderGeometry(0.55, 0.55, 12.8, 24);
+  rearAxleGeo.rotateX(Math.PI / 2);
+  const rearAxle = new THREE.Mesh(rearAxleGeo, materials.steelShaft);
+  rearAxle.position.set(POS_REAR_WHEEL_X, POS_REAR_WHEEL_Y, 0);
+  swingarmGroup.add(rearAxle);
+
+  const nutGeo = new THREE.CylinderGeometry(0.85, 0.85, 0.6, 6);
+  nutGeo.rotateX(Math.PI / 2);
+  const axleNut = new THREE.Mesh(nutGeo, materials.steelShaft);
+  axleNut.position.set(POS_REAR_WHEEL_X, POS_REAR_WHEEL_Y, 6.35);
+  swingarmGroup.add(axleNut);
+
+  const axleHead = new THREE.Mesh(nutGeo, materials.steelShaft);
+  axleHead.position.set(POS_REAR_WHEEL_X, POS_REAR_WHEEL_Y, -6.35);
+  swingarmGroup.add(axleHead);
+
   assembly.add(swingarmGroup);
   assembly.add(wheelGroup);
 
-  // --- I. 真实 520 滚子链条 (严格 120 节闭环张紧，零累积误差) ---
+  // --- I. 真实 520 滚子链条 (InstancedMesh 高性能实例化渲染，Draw Call 暴降 99%) ---
   chainPathGeom = computeChainGeometry();
   numLinks = NUM_CHAIN_LINKS;
 
   chainGroup = new THREE.Group();
   chainGroup.position.set(0, 0, 4.2);
 
-  for (let c = 0; c < numLinks; c++) {
-    const isOuter = (c % 2 === 0);
-    const link = createRollerLinkMesh(isOuter, isOuter ? materials.chainOuter : materials.chainInner, materials.chainPin);
-    chainGroup.add(link);
-    chainLinks.push(link);
-  }
+  getChainGeometries();
+  instancedOuterPlates = new THREE.InstancedMesh(sharedChainPlateGeo, materials.chainOuter, 120);
+  instancedInnerPlates = new THREE.InstancedMesh(sharedChainPlateGeo, materials.chainInner, 120);
+  instancedRollers = new THREE.InstancedMesh(sharedChainRollerGeo, materials.chainPin, 120);
+  instancedPins = new THREE.InstancedMesh(sharedChainPinOuterGeo, materials.chainPin, 120);
+
+  chainGroup.add(instancedOuterPlates);
+  chainGroup.add(instancedInnerPlates);
+  chainGroup.add(instancedRollers);
+  chainGroup.add(instancedPins);
 
   // 轻量化高响应度射线检测代理 (仅约 380 个低阶三角面，代替对 120 组链节、数百个 Extrude 齿形零件的深度递归遍历)
   chainHitProxy = createChainHitProxy(chainPathGeom);
@@ -1350,8 +1343,15 @@ function initSceneAndModels() {
   animate();
 }
 
+// 复用变换矩阵与矢量，杜绝每帧 GC 垃圾回收
+const _chainDummyMatrix = new THREE.Matrix4();
+const _chainDummyPos = new THREE.Vector3();
+const _chainDummyQuat = new THREE.Quaternion();
+const _chainDummyScale = new THREE.Vector3(1, 1, 1);
+const _chainAxisZ = new THREE.Vector3(0, 0, 1);
+
 function updateChainLinks(distanceTraveled) {
-  if (!chainPathGeom) return;
+  if (!chainPathGeom || !instancedOuterPlates) return;
   const g = chainPathGeom;
 
   // 链条与小链轮齿槽完全居中闭环解析：
@@ -1363,6 +1363,10 @@ function updateChainLinks(distanceTraveled) {
   let angleDiff = (targetRelativeAngle - actualAtS0) % stepFront;
   if (angleDiff < 0) angleDiff += stepFront;
   const phaseAlignOffset = angleDiff * R_FRONT_SPROCKET;
+
+  const halfPitch = CHAIN_PITCH / 2;
+  const outerZ = 0.72 / 2; // 0.36
+  const innerZ = 0.46 / 2; // 0.23
 
   for (let k = 0; k < numLinks; k++) {
     // 严格以 CHAIN_PITCH 为物理间距 (g.totalLen === numLinks * CHAIN_PITCH 严丝合缝)
@@ -1403,9 +1407,42 @@ function updateChainLinks(distanceTraveled) {
       rotZ = currentAng + Math.PI / 2;
     }
 
-    chainLinks[k].position.set(px, py, 0);
-    chainLinks[k].rotation.z = rotZ;
+    _chainDummyQuat.setFromAxisAngle(_chainAxisZ, rotZ);
+    const cosR = Math.cos(rotZ);
+    const sinR = Math.sin(rotZ);
+
+    // 1. 滚子与销轴 (位于局部 -halfPitch 处)
+    _chainDummyPos.set(px - halfPitch * cosR, py - halfPitch * sinR, 0);
+    _chainDummyMatrix.compose(_chainDummyPos, _chainDummyQuat, _chainDummyScale);
+    instancedRollers.setMatrixAt(k, _chainDummyMatrix);
+    instancedPins.setMatrixAt(k, _chainDummyMatrix);
+
+    // 2. 链板 (外链节与内链节交替)
+    if (k % 2 === 0) {
+      // 外链节：使用外链板 (两片)
+      _chainDummyPos.set(px, py, outerZ);
+      _chainDummyMatrix.compose(_chainDummyPos, _chainDummyQuat, _chainDummyScale);
+      instancedOuterPlates.setMatrixAt(k, _chainDummyMatrix);
+
+      _chainDummyPos.set(px, py, -outerZ);
+      _chainDummyMatrix.compose(_chainDummyPos, _chainDummyQuat, _chainDummyScale);
+      instancedOuterPlates.setMatrixAt(k + 1, _chainDummyMatrix);
+    } else {
+      // 内链节：使用内链板 (两片)
+      _chainDummyPos.set(px, py, innerZ);
+      _chainDummyMatrix.compose(_chainDummyPos, _chainDummyQuat, _chainDummyScale);
+      instancedInnerPlates.setMatrixAt(k - 1, _chainDummyMatrix);
+
+      _chainDummyPos.set(px, py, -innerZ);
+      _chainDummyMatrix.compose(_chainDummyPos, _chainDummyQuat, _chainDummyScale);
+      instancedInnerPlates.setMatrixAt(k, _chainDummyMatrix);
+    }
   }
+
+  instancedOuterPlates.instanceMatrix.needsUpdate = true;
+  instancedInnerPlates.instanceMatrix.needsUpdate = true;
+  instancedRollers.instanceMatrix.needsUpdate = true;
+  instancedPins.instanceMatrix.needsUpdate = true;
 }
 
 // 仅在滑块输入或初始化时更新 DOM，避免 60fps~144fps 频繁重排
@@ -1661,57 +1698,57 @@ function animate() {
   // 显示转速缩放为实际转速的 1/10
   const speedScale = 0.028;
 
-  if (!isExploded || explodeFactor < 0.2) {
-    // 1. 后轮 (逆时针正向旋转)
-    const wheelDelta = kine.wheelRpm * RAD_PER_SEC * dt * speedScale;
-    angles.wheel += wheelDelta;
-    wheelGroup.rotation.z = angles.wheel;
+  // 1. 后轮 (逆时针正向旋转)
+  const wheelDelta = kine.wheelRpm * RAD_PER_SEC * dt * speedScale;
+  angles.wheel += wheelDelta;
+  wheelGroup.rotation.z = angles.wheel;
 
-    // 2. 副轴总成 (副轴大齿轮、实心轴、前小链轮完全刚性一体化逆时针旋转)
-    const sumShaftDelta = kine.sumShaftRpm * RAD_PER_SEC * dt * speedScale;
-    angles.sumShaft += sumShaftDelta;
-    outShaftGroup.rotation.z = initialPhase.sumShaft + angles.sumShaft;
+  // 2. 副轴总成 (副轴大齿轮、实心轴、前小链轮完全刚性一体化逆时针旋转)
+  const sumShaftDelta = kine.sumShaftRpm * RAD_PER_SEC * dt * speedScale;
+  angles.sumShaft += sumShaftDelta;
+  outShaftGroup.rotation.z = initialPhase.sumShaft + angles.sumShaft;
 
-    // 链条线位移与小链轮分度圆转角严格绝对刚性绑定（无浮点累加漂移）
-    updateChainLinks(angles.sumShaft * R_FRONT_SPROCKET);
+  // 链条线位移与小链轮分度圆转角严格绝对刚性绑定（无浮点累加漂移）
+  updateChainLinks(angles.sumShaft * R_FRONT_SPROCKET);
 
-    // 3. MG2 小齿轮 (顺时针外啮合)
-    const mg2Delta = kine.mg2Rpm * RAD_PER_SEC * dt * speedScale;
-    angles.mg2 -= mg2Delta;
-    mg2Pinion.rotation.z = initialPhase.mg2 + angles.mg2;
+  // 3. MG2 小齿轮 (顺时针外啮合)
+  const mg2Delta = kine.mg2Rpm * RAD_PER_SEC * dt * speedScale;
+  angles.mg2 -= mg2Delta;
+  mg2Pinion.rotation.z = initialPhase.mg2 + angles.mg2;
 
-    // 4. 齿圈 (顺时针外啮合)
-    const ringDelta = kine.ringRpm * RAD_PER_SEC * dt * speedScale;
-    angles.ring -= ringDelta;
-    ringGearMesh.rotation.z = initialPhase.ring + angles.ring;
+  // 4. 齿圈 (顺时针外啮合)
+  const ringDelta = kine.ringRpm * RAD_PER_SEC * dt * speedScale;
+  angles.ring -= ringDelta;
+  ringGearMesh.rotation.z = initialPhase.ring + angles.ring;
 
-    // 5. 行星架与曲轴主齿轮
-    const carrierDelta = kine.carrierRpm * RAD_PER_SEC * dt * speedScale;
-    angles.carrier -= carrierDelta;
-    carrierAssembly.rotation.z = initialPhase.carrier + angles.carrier;
+  // 5. 行星架与曲轴主齿轮
+  const carrierDelta = kine.carrierRpm * RAD_PER_SEC * dt * speedScale;
+  angles.carrier -= carrierDelta;
+  carrierAssembly.rotation.z = initialPhase.carrier + angles.carrier;
 
-    const iceDelta = (kine.carrierRpm * I_ICE_C) * RAD_PER_SEC * dt * speedScale;
-    angles.ice += iceDelta;
-    if (icePrimaryGear) {
-      icePrimaryGear.rotation.z = initialPhase.ice + angles.ice;
-    }
-
-    // 6. 太阳轮与 MG1 电机
-    const sunDelta = kine.mg1Rpm * RAD_PER_SEC * dt * speedScale;
-    angles.sun -= sunDelta;
-    sunGear.rotation.z = initialPhase.sun + angles.sun;
-    mg1Group.rotation.z = initialPhase.sun + angles.sun;
-
-    // 行星轮在动参考系下的真实相对自转动力学：
-    // 相对角速度增量 = - (ω_sun - ω_carrier) * (Z_sun / Z_planet)
-    const planetRelDelta = - ((-sunDelta) - (-carrierDelta)) * (Z_SUN / Z_PLANET);
-    angles.planetRel += planetRelDelta;
-
-    planetMeshes.forEach(p => {
-      // 行星架转角为 -angles.carrier，叠加自转增量
-      p.mesh.rotation.z = initialPhase.planets[p.index] + angles.planetRel;
-    });
+  const iceDelta = (kine.carrierRpm * I_ICE_C) * RAD_PER_SEC * dt * speedScale;
+  angles.ice += iceDelta;
+  if (icePrimaryGear) {
+    icePrimaryGear.rotation.z = initialPhase.ice + angles.ice;
   }
+
+  // 6. 太阳轮与 MG1 电机转子 (机壳定子保持静止，转子与太阳轮同轴同步旋转)
+  const sunDelta = kine.mg1Rpm * RAD_PER_SEC * dt * speedScale;
+  angles.sun -= sunDelta;
+  sunGear.rotation.z = initialPhase.sun + angles.sun;
+  if (mg1RotorGroup) {
+    mg1RotorGroup.rotation.z = initialPhase.sun + angles.sun;
+  }
+
+  // 行星轮在动参考系下的真实相对自转动力学：
+  // 相对角速度增量 = - (ω_sun - ω_carrier) * (Z_sun / Z_planet)
+  const planetRelDelta = - ((-sunDelta) - (-carrierDelta)) * (Z_SUN / Z_PLANET);
+  angles.planetRel += planetRelDelta;
+
+  planetMeshes.forEach(p => {
+    // 行星架转角为 -angles.carrier，叠加自转增量
+    p.mesh.rotation.z = initialPhase.planets[p.index] + angles.planetRel;
+  });
 
   if (controls) controls.update();
   if (renderer && scene && camera) renderer.render(scene, camera);

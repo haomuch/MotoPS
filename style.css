@@ -61,10 +61,6 @@ button {
   box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.6);
 }
 
-.glass-card {
-  background: rgba(30, 41, 59, 0.58);
-  border: 1px solid rgba(255, 255, 255, 0.06);
-}
 
 /* 布局与定位工具类 */
 .relative { position: relative; }
@@ -107,7 +103,6 @@ button {
 /* 边距与内补 */
 .mx-auto { margin-left: auto; margin-right: auto; }
 .mx-1 { margin-left: 0.25rem; margin-right: 0.25rem; }
-.mr-2 { margin-right: 0.5rem; }
 .mb-2 { margin-bottom: 0.5rem; }
 .mb-0\.5 { margin-bottom: 0.125rem; }
 
