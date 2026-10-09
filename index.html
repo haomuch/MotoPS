@@ -13,11 +13,11 @@
   <link rel="icon" type="image/png" sizes="512x512" href="assets/icon.png">
   <link rel="apple-touch-icon" href="assets/icon.png">
 
-  <!-- 微信与社交媒体分享卡片 Open Graph 协议元标签 -->
+  <!-- 微信与社交媒体分享卡片 Open Graph 协议 (微信要求: 小于32KB、优先JPG、绝对路径) -->
   <meta property="og:type" content="website">
   <meta property="og:title" content="双电机功率分流混动摩托车3D模拟">
   <meta property="og:description" content="基于双电机 e-CVT 功率分流机构 (PSD) 的 500cc 级混动摩托车整车动力学 3D 交互仿真系统">
-  <meta property="og:image" content="assets/wechat-share.png">
+  <meta property="og:image" content="assets/wechat-share.jpg">
   <meta property="og:image:width" content="300">
   <meta property="og:image:height" content="300">
 
@@ -26,13 +26,25 @@
   <!-- Three.js 3D 渲染引擎与轨道控制器 (本地优先离线载入，支持多级 CDN 故障转移) -->
   <script src="lib/three.min.js"></script>
   <script src="lib/OrbitControls.js"></script>
+
+  <!-- 微信分享自适应绝对路径补全 (彻底杜绝微信爬虫解析相对路径超时转圈) -->
+  <script>
+    (function () {
+      try {
+        var base = window.location.origin + window.location.pathname.replace(/\/[^\/]*$/, '/');
+        var fullShareUrl = new URL('assets/wechat-share.jpg', base).href;
+        var ogImg = document.querySelector('meta[property="og:image"]');
+        if (ogImg) ogImg.setAttribute('content', fullShareUrl);
+      } catch (e) {}
+    })();
+  </script>
 </head>
 
 <body class="w-screen h-screen relative bg-slate-950 overflow-hidden">
 
-  <!-- 微信内置浏览器分享首图隐式抓取锚点 (300x300 标准方形封面) -->
-  <div style="display:none;font-size:0;line-height:0;" aria-hidden="true">
-    <img src="assets/wechat-share.png" width="300" height="300" alt="双电机功率分流混动摩托车3D模拟" />
+  <!-- 微信客户端首图抓取隐式锚点 (微信规范: 尺寸>=300x300、体积<32KB、处于渲染树内且不可使用 display:none) -->
+  <div style="position: absolute; top: -9999px; left: -9999px; width: 0; height: 0; overflow: hidden; opacity: 0; pointer-events: none;" aria-hidden="true">
+    <img id="wx-share-thumb" src="assets/wechat-share.jpg" width="300" height="300" alt="双电机功率分流混动摩托车3D模拟" />
   </div>
 
   <div id="canvas-container" class="w-full h-full absolute inset-0 z-0"></div>
