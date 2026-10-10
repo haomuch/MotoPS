@@ -1,4 +1,4 @@
-# 🏍️ MotoPS - 双电机功率分流混动摩托车 3D 动力学仿真系统
+# 🏍️ MotoPS - 双电机功率分流混动摩托车 3D 动力学仿真
 ### 3D Interactive Simulation of Dual-Motor Power-Split (e-CVT) Hybrid Motorcycle
 
 > **基于单行星齿轮机构（Power-Split Device, PSD / e-CVT）的 500cc 级双电机混动摩托车整车动力学高保真 3D 交互仿真系统。**  
@@ -21,7 +21,7 @@
 
 ## 🌟 项目亮点
 
-1. **真实物理与几何约束**：严格根据渐开线齿轮分度圆几何模数（$m=0.09 \sim 0.12$）生成齿形、内外双齿圈，并采用二分数值解析求解 120 节 520 滚子链条的真实双轮包络张紧中心距。
+1. **真实物理与几何约束**：严格根据渐开线齿轮分度圆几何模数（ $m=0.09 \sim 0.12$ ）生成齿形、内外双齿圈，并采用二分数值解析求解 120 节 520 滚子链条的真实双轮包络张紧中心距。
 2. **高保真 3D 机械渲染**：
    - 渐开线外齿、内齿与双联齿圈程序化建模，配有同色系旋转定位 Marker 阵列，清晰辨识转速与自转方向；
    - 基于 `InstancedMesh` 实例化高效渲染 120 节内外链板与销轴，极大降低 GPU Draw Call；
@@ -62,7 +62,7 @@
 | **终传小链轮** | 12T | - | 1.10 (节圆) | 副轴动力输出端 |
 | **后轮终传大链盘** | 44T | - | 4.03 (节圆) | 终传比 $i_{\text{chain}} = 44 / 12 \approx 3.667$ |
 | **传动链条** | 520 滚子链 (120节) | 节距 0.576 | - | 双轮切线二分精确张紧 |
-| **后轮轮胎规格** | 160/60-R17 | - | 周长 $1.916\text{ m}$ | 真实公路运动胎刀刃胎纹 |
+| **后轮轮胎规格** | 160/60-R17 | - | 周长 1.916 m | 真实公路运动胎刀刃胎纹 |
 
 ---
 
@@ -89,11 +89,11 @@ $$\omega_{\text{MG2}} = \omega_{\text{sum}} \times i_{\text{MG2}} = \omega_{\tex
 $$\omega_{c} = \frac{n_{\text{ICE}}}{i_{\text{ICE-C}}} = \frac{n_{\text{ICE}}}{1.70}$$
 
 ### 3. 行星排运动学基本方程与 MG1 解算
-根据单行星排转速平衡方程（其中特性参数 $K = Z_{\text{ring}} / Z_{\text{sun}} = 54 / 18 = 3.0$）：
+根据单行星排转速平衡方程，其中特性参数 $K = Z_{\text{ring}} / Z_{\text{sun}} = 54 / 18 = 3.0$ ：
 
 $$(1 + K) \cdot \omega_c = \omega_{\text{sun}} + K \cdot \omega_{\text{ring}}$$
 
-由于太阳轮与 MG1 同轴直连（$\omega_{\text{MG1}} = \omega_{\text{sun}}$），因此 MG1 的实时转速闭式解为：
+由于太阳轮与 MG1 同轴直连（即 $\omega_{\text{MG1}} = \omega_{\text{sun}}$ ），因此 MG1 的实时转速闭式解为：
 
 $$\omega_{\text{MG1}} = (1 + K) \cdot \omega_c - K \cdot \omega_{\text{ring}} = 4.0 \cdot \omega_c - 3.0 \cdot \omega_{\text{ring}}$$
 
