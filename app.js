@@ -1,44 +1,44 @@
-// 曲轴初级传动系设计模数 m = 0.12
-const M_GEAR = 0.12;
-// 副轴汇总系轻量紧凑模数 m_sum = 0.10 (外齿圈、副轴汇总大齿轮、MG2小齿轮)
-const M_SUM_GEAR = 0.10;
-// 行星排内部专用紧凑模数 m_int = 0.09 (保证齿圈拥有坚固的径向环壁厚度与高重合度)
-const M_PLANET_INT = 0.09;
+// 曲轴初级传动系紧凑设计模数 m = 0.095 (实车等效模数约 2.62mm)
+const M_GEAR = 0.095;
+// 副轴汇总系高紧凑模数 m_sum = 0.08 (实车等效模数约 2.21mm，外齿圈、副轴汇总大齿轮、MG2小齿轮)
+const M_SUM_GEAR = 0.08;
+// 行星排内部专用高紧凑模数 m_int = 0.078 (实车等效模数约 2.15mm，保证齿圈拥有坚固的径向环壁厚度与高重合度)
+const M_PLANET_INT = 0.078;
 const C_WHEEL = 1.916; // 160/60-R17 周长 (米)
 
 // 齿数定义
-const Z_ICE = 40;         // 曲轴主动齿轮 40T
-const Z_CARRIER_IN = 68;  // 行星架输入大齿轮 68T
-const I_ICE_C = Z_CARRIER_IN / Z_ICE; // 68 / 40 = 1.70
+const Z_ICE = 48;         // 曲轴主动齿轮 48T
+const Z_CARRIER_IN = 69;  // 行星架输入大齿轮 69T (初级减速比 1.4375)
+const I_ICE_C = Z_CARRIER_IN / Z_ICE; // 69 / 48 = 1.4375
 
-const Z_SUN = 18;         // 太阳轮 18T (内部模数 0.09)
-const Z_PLANET = 18;      // 3个行星轮 18T (内部模数 0.09)
-const Z_RING_INT = 54;    // 齿圈内齿 54T (内部模数 0.09)
-const Z_RING_EXT = 60;    // 齿圈外齿 60T (外部模数 0.10)
+const Z_SUN = 18;         // 太阳轮 18T (内部模数 0.078)
+const Z_PLANET = 18;      // 3个行星轮 18T (内部模数 0.078)
+const Z_RING_INT = 54;    // 齿圈内齿 54T (内部模数 0.078)
+const Z_RING_EXT = 60;    // 齿圈外齿 60T (外部模数 0.08)
 const K_PLANETARY = Z_RING_INT / Z_SUN; // 54 / 18 = 3.0
 
-const Z_SUM_GEAR = 60;    // 副轴汇总大齿轮 60T
-const Z_MG2_PINION = 22;  // MG2 驱动小齿轮 22T
-const I_MG2 = Z_SUM_GEAR / Z_MG2_PINION; // 60 / 22 = 2.72727
-const I_R_TO_SUM = Z_SUM_GEAR / Z_RING_EXT; // 60 / 60 = 1.0
+const Z_SUM_GEAR = 70;    // 副轴汇总大齿轮 70T (增大增强扭矩容量)
+const Z_MG2_PINION = 28;  // MG2 驱动小齿轮 28T
+const I_MG2 = Z_SUM_GEAR / Z_MG2_PINION; // 70 / 28 = 2.5000
+const I_R_TO_SUM = Z_SUM_GEAR / Z_RING_EXT; // 70 / 60 = 1.16667
 
 const Z_FRONT_SPROCKET = 12; // 终传小链轮 12T
-const Z_REAR_SPROCKET = 44;  // 后轮大链盘 44T
-const I_CHAIN = Z_REAR_SPROCKET / Z_FRONT_SPROCKET; // 44 / 12 = 3.66667
+const Z_REAR_SPROCKET = 45;  // 后轮大链盘 45T
+const I_CHAIN = Z_REAR_SPROCKET / Z_FRONT_SPROCKET; // 45 / 12 = 3.75000
 
 // 各齿轮节圆分度圆半径 (R = m * Z / 2)
-const R_ICE = (M_GEAR * Z_ICE) / 2;               // 2.40
-const R_CARRIER_IN = (M_GEAR * Z_CARRIER_IN) / 2; // 4.08
-// 行星排内部基于 m_int = 0.09 严格同心: R_sun(0.81) + 2*R_planet(0.81) = R_ring_int(2.43)
-const R_SUN = (M_PLANET_INT * Z_SUN) / 2;         // 0.81
-const R_PLANET = (M_PLANET_INT * Z_PLANET) / 2;   // 0.81
-const R_RING_INT = (M_PLANET_INT * Z_RING_INT) / 2; // 2.43
-// 外齿圈(60T)、副轴汇总大齿轮(60T)及MG2小齿轮(22T)基于轻量模数 m_sum = 0.10
-const R_RING_EXT = (M_SUM_GEAR * Z_RING_EXT) / 2;     // 3.00
-const R_SUM = (M_SUM_GEAR * Z_SUM_GEAR) / 2;          // 3.00
-const R_MG2 = (M_SUM_GEAR * Z_MG2_PINION) / 2;        // 1.10
-const R_FRONT_SPROCKET = 1.10;                    // 12T 小链轮有效分度半径
-// 后轮大链盘严格与小链轮具有相同的理论齿距节圆半径 (4.033333...)
+const R_ICE = (M_GEAR * Z_ICE) / 2;               // 2.28 (实车 62.9mm，略微缩减)
+const R_CARRIER_IN = (M_GEAR * Z_CARRIER_IN) / 2; // 3.2775 (实车 90.5mm，略微缩减)
+// 行星排内部基于 m_int = 0.078 严格同心: R_sun(0.702) + 2*R_planet(0.702) = R_ring_int(2.106)
+const R_SUN = (M_PLANET_INT * Z_SUN) / 2;         // 0.702 (实车 19.4mm)
+const R_PLANET = (M_PLANET_INT * Z_PLANET) / 2;   // 0.702 (实车 19.4mm)
+const R_RING_INT = (M_PLANET_INT * Z_RING_INT) / 2; // 2.106 (实车 58.1mm)
+// 外齿圈(60T)、副轴汇总大齿轮(70T)及MG2小齿轮(28T)基于轻量模数 m_sum = 0.08
+const R_RING_EXT = (M_SUM_GEAR * Z_RING_EXT) / 2;     // 2.40 (实车 66.2mm，彻底消除曲轴箱干涉)
+const R_SUM = (M_SUM_GEAR * Z_SUM_GEAR) / 2;          // 2.80 (实车 77.3mm)
+const R_MG2 = (M_SUM_GEAR * Z_MG2_PINION) / 2;        // 1.12 (实车 30.9mm)
+const R_FRONT_SPROCKET = 1.10;                     // 12T 小链轮有效分度半径 (实车 30.4mm)
+// 后轮大链盘严格与小链轮具有相同的理论齿距节圆半径 (4.125)
 const R_REAR_SPROCKET = (R_FRONT_SPROCKET * Z_REAR_SPROCKET) / Z_FRONT_SPROCKET;
 const CHAIN_PITCH = (Math.PI * 2 * R_FRONT_SPROCKET) / Z_FRONT_SPROCKET; // 节距 (约 0.57595865)
 const NUM_CHAIN_LINKS = 120; // 标准整节数 (120 节)
@@ -63,25 +63,25 @@ function solveExactChainCenterDistance(r1, r2, targetLen) {
 const POS_PSD_X = 0;
 const POS_PSD_Y = 3.0;
 
-// 1. 曲轴箱与曲轴输出齿轮 (40T) 与 行星架输入大齿轮 (68T) 中心距
-const DIST_ICE = R_ICE + R_CARRIER_IN; // 2.40 + 4.08 = 6.48
-// 发动机高度恢复到默认位置 (基于原默认基准 Y=2.4 计算的高度，中心距严格保持 6.48 啮合)
+// 1. 曲轴箱与曲轴输出齿轮 (48T) 与 行星架输入大齿轮 (69T) 中心距
+const DIST_ICE = R_ICE + R_CARRIER_IN; // 2.28 + 3.28 = 5.56
+// 发动机高度恢复到默认位置 (基于原默认基准 Y=2.4 计算的高度，中心距严格保持 5.56 啮合)
 const ANG_ICE_DEFAULT = (162 * Math.PI) / 180;
 const POS_ICE_Y = 2.4 + Math.sin(ANG_ICE_DEFAULT) * DIST_ICE;
 const DY_ICE = POS_ICE_Y - POS_PSD_Y;
 const POS_ICE_X = POS_PSD_X - Math.sqrt(DIST_ICE * DIST_ICE - DY_ICE * DY_ICE);
 
-// 2. 齿圈外齿 (60T) 与 副轴汇总大齿轮 (60T) 中心距
-const DIST_SUM = R_RING_EXT + R_SUM; // 3.00 + 3.00 = 6.00
-// 副轴高度恢复到默认位置 (原默认 Y=2.4+0.35=2.75，中心距严格保持 6.00 啮合)
+// 2. 齿圈外齿 (60T) 与 副轴汇总大齿轮 (70T) 中心距
+const DIST_SUM = R_RING_EXT + R_SUM; // 2.40 + 2.80 = 5.20
+// 副轴高度恢复到默认位置 (原默认 Y=2.4+0.35=2.75，中心距严格保持 5.20 啮合)
 const POS_SUM_Y = 2.4 + 0.35;
 const DY_SUM = POS_SUM_Y - POS_PSD_Y;
 const DX_SUM = Math.sqrt(DIST_SUM * DIST_SUM - DY_SUM * DY_SUM);
 const POS_SUM_X = POS_PSD_X + DX_SUM;
 
-// 3. MG2 驱动齿轮 (22T) 与 副轴大齿轮 (60T) 中心距 (随副轴高度恢复默认水平，保持避开 MG1)
-const DIST_MG2 = R_MG2 + R_SUM; // 1.10 + 3.00 = 4.10
-const DX_MG2_REL = -0.40;
+// 3. MG2 驱动齿轮 (28T) 与 副轴大齿轮 (70T) 中心距 (右上方偏置布局，严格避开 MG1 电机机壳)
+const DIST_MG2 = R_MG2 + R_SUM; // 1.12 + 2.80 = 3.92
+const DX_MG2_REL = 0.35;
 const DY_MG2_REL = Math.sqrt(DIST_MG2 * DIST_MG2 - DX_MG2_REL * DX_MG2_REL);
 const POS_MG2_X = POS_SUM_X + DX_MG2_REL;
 const POS_MG2_Y = POS_SUM_Y + DY_MG2_REL;
@@ -541,7 +541,7 @@ function isDescendant(parent, child) {
 // 链条两轮公切线与包络几何精密预计算（严密外公切线几何闭环）
 function computeChainGeometry() {
   const x1 = POS_SUM_X, y1 = POS_SUM_Y, r1 = R_FRONT_SPROCKET; // 12T 小链轮 (r1)
-  const x2 = POS_REAR_WHEEL_X, y2 = POS_REAR_WHEEL_Y, r2 = R_REAR_SPROCKET; // 44T 大链盘 (r2)
+  const x2 = POS_REAR_WHEEL_X, y2 = POS_REAR_WHEEL_Y, r2 = R_REAR_SPROCKET; // 45T 大链盘 (r2)
   const dx = x2 - x1;
   const dy = y2 - y1;
   const d = Math.sqrt(dx * dx + dy * dy);
@@ -868,8 +868,8 @@ function initSceneAndModels() {
   crankShaft.position.set(0, 0, 3.1);
   iceGroup.add(crankShaft);
 
-  // 曲轴输出齿轮 (40T实心盘面，带3组同色系深钛钢旋转定位 Marker)
-  icePrimaryGear = createExternalGearMesh(Z_ICE, R_ICE, 0.85, materials.aluminumMachined, false, 0, true, 0.18, 1.45, 0x64748b, 3);
+  // 曲轴输出齿轮 (48T实心盘面，带3组同色系深钛钢旋转定位 Marker)
+  icePrimaryGear = createExternalGearMesh(Z_ICE, R_ICE, 0.85, materials.aluminumMachined, false, 0, true, 0.18, 1.40, 0x64748b, 3);
   icePrimaryGear.position.set(0, 0, 4.0);
   iceGroup.add(icePrimaryGear);
   assembly.add(iceGroup);
@@ -914,18 +914,18 @@ function initSceneAndModels() {
   mg1Group.add(mg1RotorGroup);
   assembly.add(mg1Group);
 
-  // 太阳轮 (18T, 内部模数 0.09, R=0.81)
+  // 太阳轮 (18T, 内部模数 0.078, R=0.702)
   // 太阳轮中心挖空至 R=0.52，正好等于 MG1 电机轴直径 1.04 的一半，轴贯穿其中且端面处严丝合缝
   sunGear = createExternalGearMesh(Z_SUN, R_SUN, 0.88, materials.sun, true, 0.52);
   sunGear.position.set(POS_PSD_X, POS_PSD_Y, 2.4);
   assembly.add(sunGear);
 
-  // --- C. 行星架总成 (68T 大齿轮 + 刚性传动筒 + 镂空双挡板 + 3个 18T 行星轮) ---
+  // --- C. 行星架总成 (69T 大齿轮 + 刚性传动筒 + 镂空双挡板 + 3个 18T 行星轮) ---
   carrierAssembly = new THREE.Group();
   carrierAssembly.position.set(POS_PSD_X, POS_PSD_Y, 0);
 
-  // 行星架输入大齿轮 (68T，轴孔 R=1.07 与轴承外径仅留 0.02 装配间隙，端面处无可见缝隙)
-  const carrierInputGear = createExternalGearMesh(Z_CARRIER_IN, R_CARRIER_IN, 0.85, materials.carrier, true, 1.07, true, 0.24, 2.70, 0x38bdf8, 3);
+  // 行星架输入大齿轮 (69T，轴孔 R=1.07 与轴承外径仅留 0.02 装配间隙，端面处无可见缝隙)
+  const carrierInputGear = createExternalGearMesh(Z_CARRIER_IN, R_CARRIER_IN, 0.85, materials.carrier, true, 1.07, true, 0.24, 2.18, 0x38bdf8, 3);
   carrierInputGear.position.set(0, 0, 4.0);
   carrierAssembly.add(carrierInputGear);
 
@@ -952,10 +952,10 @@ function initSceneAndModels() {
   const carrierSpiderGroup = new THREE.Group();
   carrierSpiderGroup.position.set(0, 0, 2.4);
 
-  const planetCenterDist = R_SUN + R_PLANET; // 0.81 + 0.81 = 1.62
+  const planetCenterDist = R_SUN + R_PLANET;
 
   const flangeShape = new THREE.Shape();
-  flangeShape.absarc(0, 0, 2.3, 0, Math.PI * 2, false);
+  flangeShape.absarc(0, 0, 2.00, 0, Math.PI * 2, false);
   const flangeHole = new THREE.Path();
   flangeHole.absarc(0, 0, 1.05, 0, Math.PI * 2, true);
   flangeShape.holes.push(flangeHole);
@@ -1082,18 +1082,18 @@ function initSceneAndModels() {
   mg2Shaft.position.set(0, 0, -0.45);
   mg2Group.add(mg2Shaft);
 
-  // MG2 驱动小齿轮 (22T实心盘面，带单组深青铜/钛金旋转定位 Marker)
-  mg2Pinion = createExternalGearMesh(Z_MG2_PINION, R_MG2, 0.85, materials.mg2Pinion, false, 0, true, 0.10, 0.74, 0x78350f, 1);
+  // MG2 驱动小齿轮 (28T实心盘面，带单组深青铜/钛金旋转定位 Marker)
+  mg2Pinion = createExternalGearMesh(Z_MG2_PINION, R_MG2, 0.85, materials.mg2Pinion, false, 0, true, 0.10, 0.72, 0x78350f, 1);
   mg2Pinion.position.set(0, 0, 2.4);
   mg2Group.add(mg2Pinion);
   assembly.add(mg2Group);
 
-  // --- F. 副轴动力汇总总成 (大齿轮 60T、阶梯轴与 12T 小链轮完全刚性一体化) ---
+  // --- F. 副轴动力汇总总成 (大齿轮 70T、阶梯轴与 12T 小链轮完全刚性一体化) ---
   outShaftGroup = new THREE.Group();
   outShaftGroup.position.set(POS_SUM_X, POS_SUM_Y, 0);
 
-  // 1. 副轴汇总大齿轮 (60T实心盘面)，带3组同色系深钛钢旋转定位 Marker
-  sumGear = createExternalGearMesh(Z_SUM_GEAR, R_SUM, 0.88, materials.aluminumMachined, false, 0, true, 0.20, 2.05, 0x64748b, 3);
+  // 1. 副轴汇总大齿轮 (70T实心盘面)，带3组同色系深钛钢旋转定位 Marker
+  sumGear = createExternalGearMesh(Z_SUM_GEAR, R_SUM, 0.88, materials.aluminumMachined, false, 0, true, 0.20, 1.88, 0x64748b, 3);
   sumGear.position.set(0, 0, 2.4);
   outShaftGroup.add(sumGear);
 
@@ -1253,7 +1253,7 @@ function initSceneAndModels() {
   sprocketCarrier.position.set(0, 0, 3.45);
   wheelGroup.add(sprocketCarrier);
 
-  // 后轮 44T 链盘 (实心盘面，带4组同色系暗铬钢旋转定位铆钉 Marker)
+  // 后轮 45T 链盘 (实心盘面，带4组同色系暗铬钢旋转定位铆钉 Marker)
   rearSprocketMesh = createExternalGearMesh(Z_REAR_SPROCKET, R_REAR_SPROCKET, 0.36, materials.chainSprocket, true, 2.2, true, 0.22, 3.15, 0x475569, 4);
   rearSprocketMesh.position.set(0, 0, 4.2);
   wheelGroup.add(rearSprocketMesh);
@@ -1302,7 +1302,10 @@ function initSceneAndModels() {
   const swingarmGroup = new THREE.Group();
   const armMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.85, roughness: 0.35 });
 
-  const pivotX = 11.8;
+  // 现代跑车黄金适中悬挂工程布局：后摇臂枢轴距副轴前链轮轴心约 145mm (X轴间距 5.25)，
+  // 距副轴大齿轮外缘留出约 46mm 充裕机匣壁厚与护罩安装空间，同时在后轮压缩跳动时链条张力变化极小
+  const PIVOT_DX_FROM_SUM = 5.25; // 枢轴距副轴中心 X 轴间距 (约 145mm，摇臂平叉长约 578mm)
+  const pivotX = POS_SUM_X + PIVOT_DX_FROM_SUM; // 约 10.28
   const armLength = POS_REAR_WHEEL_X - pivotX;
   const armMidX = (pivotX + POS_REAR_WHEEL_X) / 2;
   const armGeo = new THREE.BoxGeometry(armLength, 1.35, 1.0);
@@ -1373,7 +1376,7 @@ function initSceneAndModels() {
   // --- 全套齿轮解析相位精密对齐 ---
   // 齿形几何规律：齿顶中心位于 0.34 * step，齿槽底中心位于 0.84 * step (-0.16 * step)
 
-  // 1. 齿圈外齿 (60T) 与 副轴汇总大齿轮 (60T) 空间切向基准
+  // 1. 齿圈外齿 (60T) 与 副轴汇总大齿轮 (70T) 空间切向基准
   const phi_ring_to_sum = Math.atan2(POS_SUM_Y - POS_PSD_Y, POS_SUM_X - POS_PSD_X);
   const step_ring_ext = (Math.PI * 2) / Z_RING_EXT;
   const step_sum = (Math.PI * 2) / Z_SUM_GEAR;
@@ -1396,7 +1399,7 @@ function initSceneAndModels() {
     initialPhase.planets[p.index] = (p.angleOffset + Math.PI) - 0.34 * step_planet;
   });
 
-  // 3. 曲轴主动齿轮 (40T) 与 行星架输入大齿轮 (68T) 互补齿位严密对齐 (齿顶0.34与齿槽0.84互补闭环)
+  // 3. 曲轴主动齿轮 (48T) 与 行星架输入大齿轮 (69T) 互补齿位严密对齐 (齿顶0.34与齿槽0.84互补闭环)
   const phi_carrier_to_ice = Math.atan2(POS_ICE_Y - POS_PSD_Y, POS_ICE_X - POS_PSD_X);
   const step_ice = (Math.PI * 2) / Z_ICE;
   const step_carrier_in = (Math.PI * 2) / Z_CARRIER_IN;
@@ -1407,7 +1410,7 @@ function initSceneAndModels() {
   if (u_ice < 0) u_ice += 1.0;
   initialPhase.ice = (phi_carrier_to_ice + Math.PI) - u_ice * step_ice;
 
-  // 4. MG2 小齿轮 (22T) 与 副轴大齿轮 (60T) 互补齿位严密对齐
+  // 4. MG2 小齿轮 (28T) 与 副轴大齿轮 (70T) 互补齿位严密对齐
   const phi_sum_to_mg2 = Math.atan2(POS_MG2_Y - POS_SUM_Y, POS_MG2_X - POS_SUM_X);
   const step_mg2 = (Math.PI * 2) / Z_MG2_PINION;
   let sumToothAngleAtMg2 = (phi_sum_to_mg2 - initialPhase.sumShaft) % step_sum;
@@ -1444,25 +1447,25 @@ function initSceneAndModels() {
 
   // 交互部件元数据（精简核心参数与传动关系）
   interactiveMeshes.push(
-    { mesh: icePrimaryGear, title: "曲轴输出齿轮 (40T)", desc: "40T (m=0.12)，驱动行星架输入大齿轮" },
-    { mesh: iceGroup, title: "500cc 发动机 (ICE)", desc: "双缸 DOHC，输出轴直驱 40T 主动齿轮" },
-    { mesh: carrierInputGear, title: "行星架输入大齿轮 (68T)", desc: "68T (m=0.12)，初级减速比 1.70" },
+    { mesh: icePrimaryGear, title: "曲轴输出齿轮 (48T)", desc: "48T (m=0.095)，驱动行星架输入大齿轮" },
+    { mesh: iceGroup, title: "500cc 发动机 (ICE)", desc: "双缸 DOHC，输出轴直驱 48T 主动齿轮" },
+    { mesh: carrierInputGear, title: "行星架输入大齿轮 (69T)", desc: "69T (m=0.095)，初级减速比 1.44" },
     { mesh: outerFlange, title: "行星架承托挡板", desc: "刚性夹持 3 个 18T 行星轮" },
-    { mesh: sunGear, title: "行星排太阳轮 (18T)", desc: "18T (m=0.09)，直连 MG1 进行调速分流" },
+    { mesh: sunGear, title: "行星排太阳轮 (18T)", desc: "18T (m=0.078)，直连 MG1 进行调速分流" },
     { mesh: ringGearMesh, title: "双齿齿圈 (内54T/外60T)", desc: "内齿咬合行星轮，外齿啮合副轴大齿轮" },
     { mesh: mg1Housing, title: "MG1 电机 (调速/发电)", desc: "同轴直连太阳轮，实现 e-CVT 调速" },
     { mesh: mg2Housing, title: "MG2 主驱动电机", desc: "大扭矩主驱电机，直驱副轴" },
-    { mesh: mg2Pinion, title: "MG2 驱动齿轮 (22T)", desc: "22T (m=0.10)，减速比 2.73 驱动副轴" },
-    { mesh: sumGear, title: "副轴汇总大齿轮 (60T)", desc: "60T (m=0.10)，汇聚齿圈与 MG2 动力" },
-    { mesh: frontSprocket, title: "终传小链轮 (12T)", desc: "12T，与后链盘构成 3.67 终传比" },
+    { mesh: mg2Pinion, title: "MG2 驱动齿轮 (28T)", desc: "28T (m=0.08)，减速比 2.50 驱动副轴" },
+    { mesh: sumGear, title: "副轴汇总大齿轮 (70T)", desc: "70T (m=0.08)，汇聚齿圈与 MG2 动力" },
+    { mesh: frontSprocket, title: "终传小链轮 (12T)", desc: "12T，与后链盘构成 3.75 终传比" },
     { mesh: chainHitProxy, title: "520 滚子链条 (120节)", desc: "标准 520 规格，传递终传动力" },
-    { mesh: rearSprocketMesh, title: "后轮终传大链盘 (44T)", desc: "44T，终传比 3.67，驱动后轮" },
+    { mesh: rearSprocketMesh, title: "后轮终传大链盘 (45T)", desc: "45T，终传比 3.75，驱动后轮" },
     { mesh: rearAxle, title: "后轮穿心轴", desc: "高强度合金轴，刚性支承后轮" },
     { mesh: wheelGroup, title: "160/60-R17 后轮总成", desc: "17寸铝合金轮辋与跑车宽胎" },
-    { mesh: swingarmGroup, title: "铝合金后摇臂", desc: "双臂悬架结构，支承后轮轴心" }
+    { mesh: swingarmGroup, title: "铝合金后摇臂", desc: "双臂悬架结构，枢轴间距145mm兼顾张紧与机匣空间" }
   );
   planetMeshes.forEach((p, idx) => {
-    interactiveMeshes.unshift({ mesh: p.mesh, title: `行星轮 #${idx + 1} (18T)`, desc: "18T (m=0.09)，公转自转分流动力" });
+    interactiveMeshes.unshift({ mesh: p.mesh, title: `行星轮 #${idx + 1} (18T)`, desc: "18T (m=0.078)，公转自转分流动力" });
   });
 
   // 爆炸图设置（行星排与电机各层分解展示，链轮与链条保持位置不动）
