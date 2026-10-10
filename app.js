@@ -678,9 +678,9 @@ function initSceneAndModels() {
   mainSun.shadow.mapSize.width = 2048;
   mainSun.shadow.mapSize.height = 2048;
   mainSun.shadow.bias = -0.0001;
-  // 拓展阴影视锥体，完整覆盖曲轴发动机前端(X=-12)至后轮全宽总成(X=36)
+  // 拓展阴影视锥体，完整覆盖曲轴发动机前端(X=-12)至后轮最远端全宽总成(X=43.62)
   mainSun.shadow.camera.left = -18;
-  mainSun.shadow.camera.right = 38;
+  mainSun.shadow.camera.right = 48;
   mainSun.shadow.camera.top = 22;
   mainSun.shadow.camera.bottom = -16;
   mainSun.shadow.camera.near = 10;
@@ -1194,7 +1194,7 @@ function initSceneAndModels() {
 
   const tire = new THREE.Mesh(tireGeo, materials.rubber);
   tire.castShadow = true;
-  tire.receiveShadow = true;
+  tire.receiveShadow = false; // 轮胎表面不接收悬空外部部件的斜切生硬阴影与掠射角自阴影瑕疵，依靠 PBR 曲面法线漫反射与多角度环境补光展现饱满圆润的橡胶质感
   wheelGroup.add(tire);
 
   // 17 英寸高刚性轻量铝合金锻造实心轮辋 (首尾完全闭合实体，全宽 5.70，外翻轮唇外径 8.55，完全包裹扣合胎圈，彻底消除缝隙与单薄感)
@@ -1223,7 +1223,7 @@ function initSceneAndModels() {
   rimGeo.rotateX(Math.PI / 2);
   const rim = new THREE.Mesh(rimGeo, materials.wheelRim);
   rim.castShadow = true;
-  rim.receiveShadow = true;
+  rim.receiveShadow = false; // 轮辋内壁不接收远距离悬空外件的畸变硬阴影，保持纯净高级的金属锻造光泽与曲面光影
   wheelGroup.add(rim);
 
   const hubGeo = new THREE.CylinderGeometry(1.6, 1.6, 5.5, 24);
