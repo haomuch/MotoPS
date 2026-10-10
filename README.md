@@ -1,4 +1,4 @@
-# 🏍️ MotoHB - 双电机功率分流混动摩托车 3D 动力学仿真系统
+# 🏍️ MotoPS - 双电机功率分流混动摩托车 3D 动力学仿真系统
 ### 3D Interactive Simulation of Dual-Motor Power-Split (e-CVT) Hybrid Motorcycle
 
 > **基于单行星齿轮机构（Power-Split Device, PSD / e-CVT）的 500cc 级双电机混动摩托车整车动力学高保真 3D 交互仿真系统。**  
@@ -139,7 +139,7 @@ $$\omega_{\text{MG1}} = (1 + K) \cdot \omega_c - K \cdot \omega_{\text{ring}} = 
 ## 📁 项目目录结构
 
 ```text
-MotoHB/
+MotoPS/
 ├── index.html            # 页面结构、HUD 控制台、视角预设与 SEO/OpenGraph 规范
 ├── style.css             # 自包含响应式样式表（毛玻璃玻璃拟态、滑块样式与排版）
 ├── app.js                # 核心动力学数学模型、Three.js 机械装配建模与交互逻辑
