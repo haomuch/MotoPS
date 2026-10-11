@@ -12,10 +12,10 @@ const Z_CARRIER_IN = 69;  // 行星架输入大齿轮 69T (初级减速比 1.437
 const I_ICE_C = Z_CARRIER_IN / Z_ICE; // 69 / 48 = 1.4375
 
 const Z_SUN = 18;         // 太阳轮 18T (内部模数 0.078)
-const Z_PLANET = 18;      // 3个行星轮 18T (内部模数 0.078)
-const Z_RING_INT = 54;    // 齿圈内齿 54T (内部模数 0.078)
+const Z_PLANET = 15;      // 3个行星轮 15T (内部模数 0.078)
+const Z_RING_INT = 48;    // 齿圈内齿 48T (内部模数 0.078)
 const Z_RING_EXT = 60;    // 齿圈外齿 60T (外部模数 0.08)
-const K_PLANETARY = Z_RING_INT / Z_SUN; // 54 / 18 = 3.0
+const K_PLANETARY = Z_RING_INT / Z_SUN; // 48 / 18 = 2.66667
 
 const Z_SUM_GEAR = 70;    // 副轴汇总大齿轮 70T (增大增强扭矩容量)
 const Z_MG2_PINION = 28;  // MG2 驱动小齿轮 28T
@@ -29,10 +29,10 @@ const I_CHAIN = Z_REAR_SPROCKET / Z_FRONT_SPROCKET; // 45 / 12 = 3.75000
 // 各齿轮节圆分度圆半径 (R = m * Z / 2)
 const R_ICE = (M_GEAR * Z_ICE) / 2;               // 2.28 (实车 62.9mm，略微缩减)
 const R_CARRIER_IN = (M_GEAR * Z_CARRIER_IN) / 2; // 3.2775 (实车 90.5mm，略微缩减)
-// 行星排内部基于 m_int = 0.078 严格同心: R_sun(0.702) + 2*R_planet(0.702) = R_ring_int(2.106)
+// 行星排内部基于 m_int = 0.078 严格同心: R_sun(0.702) + 2*R_planet(0.585) = R_ring_int(1.872)
 const R_SUN = (M_PLANET_INT * Z_SUN) / 2;         // 0.702 (实车 19.4mm)
-const R_PLANET = (M_PLANET_INT * Z_PLANET) / 2;   // 0.702 (实车 19.4mm)
-const R_RING_INT = (M_PLANET_INT * Z_RING_INT) / 2; // 2.106 (实车 58.1mm)
+const R_PLANET = (M_PLANET_INT * Z_PLANET) / 2;   // 0.585 (实车 16.2mm)
+const R_RING_INT = (M_PLANET_INT * Z_RING_INT) / 2; // 1.872 (实车 51.7mm)
 // 外齿圈(60T)、副轴汇总大齿轮(70T)及MG2小齿轮(28T)基于轻量模数 m_sum = 0.08
 const R_RING_EXT = (M_SUM_GEAR * Z_RING_EXT) / 2;     // 2.40 (实车 66.2mm，彻底消除曲轴箱干涉)
 const R_SUM = (M_SUM_GEAR * Z_SUM_GEAR) / 2;          // 2.80 (实车 77.3mm)
@@ -955,9 +955,9 @@ function initSceneAndModels() {
   const planetCenterDist = R_SUN + R_PLANET;
 
   const flangeShape = new THREE.Shape();
-  flangeShape.absarc(0, 0, 2.00, 0, Math.PI * 2, false);
+  flangeShape.absarc(0, 0, 1.78, 0, Math.PI * 2, false);
   const flangeHole = new THREE.Path();
-  flangeHole.absarc(0, 0, 1.05, 0, Math.PI * 2, true);
+  flangeHole.absarc(0, 0, 0.88, 0, Math.PI * 2, true);
   flangeShape.holes.push(flangeHole);
 
   // 挡板开设 3 个行星销轴安装通孔，销轴贯穿显露
@@ -1383,7 +1383,7 @@ function initSceneAndModels() {
   initialPhase.ring = phi_ring_to_sum - 0.34 * step_ring_ext;
   initialPhase.sumShaft = (phi_ring_to_sum + Math.PI) - 0.84 * step_sum;
 
-  // 2. 行星排内部 (54T内齿圈、行星架、18T行星轮、18T太阳轮) 严格闭环对齐
+  // 2. 行星排内部 (48T内齿圈、行星架、15T行星轮、18T太阳轮) 严格闭环对齐
   const step_ring_int = (Math.PI * 2) / Z_RING_INT;
   const step_sun = (Math.PI * 2) / Z_SUN;
   const step_planet = (Math.PI * 2) / Z_PLANET;
@@ -1450,9 +1450,9 @@ function initSceneAndModels() {
     { mesh: icePrimaryGear, title: "曲轴输出齿轮 (48T)", desc: "48T (m=0.095)，驱动行星架输入大齿轮" },
     { mesh: iceGroup, title: "500cc 发动机 (ICE)", desc: "双缸 DOHC，输出轴直驱 48T 主动齿轮" },
     { mesh: carrierInputGear, title: "行星架输入大齿轮 (69T)", desc: "69T (m=0.095)，初级减速比 1.44" },
-    { mesh: outerFlange, title: "行星架承托挡板", desc: "刚性夹持 3 个 18T 行星轮" },
+    { mesh: outerFlange, title: "行星架承托挡板", desc: "刚性夹持 3 个 15T 行星轮" },
     { mesh: sunGear, title: "行星排太阳轮 (18T)", desc: "18T (m=0.078)，直连 MG1 进行调速分流" },
-    { mesh: ringGearMesh, title: "双齿齿圈 (内54T/外60T)", desc: "内齿咬合行星轮，外齿啮合副轴大齿轮" },
+    { mesh: ringGearMesh, title: "双齿齿圈 (内48T/外60T)", desc: "内齿咬合行星轮，外齿啮合副轴大齿轮" },
     { mesh: mg1Housing, title: "MG1 电机 (调速/发电)", desc: "同轴直连太阳轮，实现 e-CVT 调速" },
     { mesh: mg2Housing, title: "MG2 主驱动电机", desc: "大扭矩主驱电机，直驱副轴" },
     { mesh: mg2Pinion, title: "MG2 驱动齿轮 (28T)", desc: "28T (m=0.08)，减速比 2.50 驱动副轴" },
@@ -1465,7 +1465,7 @@ function initSceneAndModels() {
     { mesh: swingarmGroup, title: "铝合金后摇臂", desc: "双臂悬架结构，枢轴间距145mm兼顾张紧与机匣空间" }
   );
   planetMeshes.forEach((p, idx) => {
-    interactiveMeshes.unshift({ mesh: p.mesh, title: `行星轮 #${idx + 1} (18T)`, desc: "18T (m=0.078)，公转自转分流动力" });
+    interactiveMeshes.unshift({ mesh: p.mesh, title: `行星轮 #${idx + 1} (15T)`, desc: "15T (m=0.078)，公转自转分流动力" });
   });
 
   // 爆炸图设置（行星排与电机各层分解展示，链轮与链条保持位置不动）

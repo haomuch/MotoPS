@@ -54,8 +54,8 @@
 | **曲轴主动齿轮** | 48T | 2.6 mm | 62.9 mm | 直连 500cc 发动机曲轴 |
 | **行星架输入齿轮** | 69T | 2.6 mm | 90.5 mm | $i_{\text{ICE-C}} = 69 / 48 = 1.438$ |
 | **太阳轮 (Sun)** | 18T | 2.1 mm | 19.4 mm | 直连 MG1 电机 |
-| **行星轮 (Planets)** | 18T | 2.1 mm | 19.4 mm | 安装于行星架(3个)，公转兼自转 |
-| **内齿圈 (Ring Int)** | 54T | 2.1 mm | 58.1 mm | 行星排参数 $K = 54 / 18 = 3.0$ |
+| **行星轮 (Planets)** | 15T | 2.1 mm | 16.2 mm | 安装于行星架(3个)，公转兼自转 |
+| **内齿圈 (Ring Int)** | 48T | 2.1 mm | 51.7 mm | 行星排参数 $K = 48 / 18 \approx 2.667$ |
 | **外齿圈 (Ring Ext)** | 60T | 2.2 mm | 66.2 mm | 啮合副轴汇总齿轮 |
 | **MG2 驱动小齿轮** | 28T | 2.2 mm | 30.9 mm | 驱动副轴大齿轮 |
 | **副轴汇总大齿轮** | 70T | 2.2 mm | 77.3 mm | $i_{\text{MG2}} = 70 / 28 = 2.500$ |
@@ -90,13 +90,13 @@ $$\omega_{\text{MG2}} = \omega_{\text{sum}} \times i_{\text{MG2}} = \omega_{\tex
 $$\omega_{c} = \frac{n_{\text{ICE}}}{i_{\text{ICE-C}}} = \frac{n_{\text{ICE}}}{1.438}$$
 
 ### 3. 行星排运动学基本方程与 MG1 解算
-根据单行星排转速平衡方程，其中特性参数 $K = Z_{\text{ring}} / Z_{\text{sun}} = 54 / 18 = 3.0$ ：
+根据单行星排转速平衡方程，其中特性参数 $K = Z_{\text{ring}} / Z_{\text{sun}} = 48 / 18 = \frac{8}{3} \approx 2.667$ ：
 
 $$(1 + K) \cdot \omega_c = \omega_{\text{sun}} + K \cdot \omega_{\text{ring}}$$
 
 由于太阳轮与 MG1 同轴直连（即 $\omega_{\text{MG1}} = \omega_{\text{sun}}$ ），因此 MG1 的实时转速闭式解为：
 
-$$\omega_{\text{MG1}} = (1 + K) \cdot \omega_c - K \cdot \omega_{\text{ring}} = 4.0 \cdot \omega_c - 3.0 \cdot \omega_{\text{ring}}$$
+$$\omega_{\text{MG1}} = (1 + K) \cdot \omega_c - K \cdot \omega_{\text{ring}} = \frac{11}{3} \cdot \omega_c - \frac{8}{3} \cdot \omega_{\text{ring}} \approx 3.667 \cdot \omega_c - 2.667 \cdot \omega_{\text{ring}}$$
 
 > 💡 **原理揭秘**：由于齿圈转速被机车行驶车速严格锚定，控制系统只需调节 MG1 的电磁转矩与转速，即可在**任意车速下将发动机调节至最佳热效率转速区间（BSFC 最优工况线）**，实现无级变速（e-CVT）与动力分流。
 
