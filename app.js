@@ -17,14 +17,14 @@ const Z_RING_INT = 48;    // 齿圈内齿 48T (内部模数 0.078)
 const Z_RING_EXT = 60;    // 齿圈外齿 60T (外部模数 0.08)
 const K_PLANETARY = Z_RING_INT / Z_SUN; // 48 / 18 = 2.66667
 
-const Z_SUM_GEAR = 70;    // 副轴汇总大齿轮 70T (增大增强扭矩容量)
-const Z_MG2_PINION = 28;  // MG2 驱动小齿轮 28T
-const I_MG2 = Z_SUM_GEAR / Z_MG2_PINION; // 70 / 28 = 2.5000
-const I_R_TO_SUM = Z_SUM_GEAR / Z_RING_EXT; // 70 / 60 = 1.16667
+const Z_SUM_GEAR = 81;    // 副轴汇总大齿轮 81T (增大增强扭矩容量)
+const Z_MG2_PINION = 27;  // MG2 驱动小齿轮 27T
+const I_MG2 = Z_SUM_GEAR / Z_MG2_PINION; // 81 / 27 = 3.00000
+const I_R_TO_SUM = Z_SUM_GEAR / Z_RING_EXT; // 81 / 60 = 1.35000
 
-const Z_FRONT_SPROCKET = 12; // 终传小链轮 12T
-const Z_REAR_SPROCKET = 45;  // 后轮大链盘 45T
-const I_CHAIN = Z_REAR_SPROCKET / Z_FRONT_SPROCKET; // 45 / 12 = 3.75000
+const Z_FRONT_SPROCKET = 15; // 终传小链轮 15T
+const Z_REAR_SPROCKET = 48;  // 后轮大链盘 48T
+const I_CHAIN = Z_REAR_SPROCKET / Z_FRONT_SPROCKET; // 48 / 15 = 3.20000
 
 // 各齿轮节圆分度圆半径 (R = m * Z / 2)
 const R_ICE = (M_GEAR * Z_ICE) / 2;               // 2.28 (实车 62.9mm，略微缩减)
@@ -33,11 +33,11 @@ const R_CARRIER_IN = (M_GEAR * Z_CARRIER_IN) / 2; // 3.2775 (实车 90.5mm，略
 const R_SUN = (M_PLANET_INT * Z_SUN) / 2;         // 0.702 (实车 19.4mm)
 const R_PLANET = (M_PLANET_INT * Z_PLANET) / 2;   // 0.585 (实车 16.2mm)
 const R_RING_INT = (M_PLANET_INT * Z_RING_INT) / 2; // 1.872 (实车 51.7mm)
-// 外齿圈(60T)、副轴汇总大齿轮(70T)及MG2小齿轮(28T)基于轻量模数 m_sum = 0.08
+// 外齿圈(60T)、副轴汇总大齿轮(81T)及MG2小齿轮(27T)基于轻量模数 m_sum = 0.08
 const R_RING_EXT = (M_SUM_GEAR * Z_RING_EXT) / 2;     // 2.40 (实车 66.2mm，彻底消除曲轴箱干涉)
-const R_SUM = (M_SUM_GEAR * Z_SUM_GEAR) / 2;          // 2.80 (实车 77.3mm)
-const R_MG2 = (M_SUM_GEAR * Z_MG2_PINION) / 2;        // 1.12 (实车 30.9mm)
-const R_FRONT_SPROCKET = 1.10;                     // 12T 小链轮有效分度半径 (实车 30.4mm)
+const R_SUM = (M_SUM_GEAR * Z_SUM_GEAR) / 2;          // 3.24 (实车 89.4mm)
+const R_MG2 = (M_SUM_GEAR * Z_MG2_PINION) / 2;        // 1.08 (实车 29.8mm)
+const R_FRONT_SPROCKET = 1.375;                     // 15T 小链轮有效分度半径 (实车 38.0mm)
 // 后轮大链盘严格与小链轮具有相同的理论齿距节圆半径 (4.125)
 const R_REAR_SPROCKET = (R_FRONT_SPROCKET * Z_REAR_SPROCKET) / Z_FRONT_SPROCKET;
 const CHAIN_PITCH = (Math.PI * 2 * R_FRONT_SPROCKET) / Z_FRONT_SPROCKET; // 节距 (约 0.57595865)
@@ -71,16 +71,16 @@ const POS_ICE_Y = 2.4 + Math.sin(ANG_ICE_DEFAULT) * DIST_ICE;
 const DY_ICE = POS_ICE_Y - POS_PSD_Y;
 const POS_ICE_X = POS_PSD_X - Math.sqrt(DIST_ICE * DIST_ICE - DY_ICE * DY_ICE);
 
-// 2. 齿圈外齿 (60T) 与 副轴汇总大齿轮 (70T) 中心距
-const DIST_SUM = R_RING_EXT + R_SUM; // 2.40 + 2.80 = 5.20
-// 副轴高度恢复到默认位置 (原默认 Y=2.4+0.35=2.75，中心距严格保持 5.20 啮合)
+// 2. 齿圈外齿 (60T) 与 副轴汇总大齿轮 (81T) 中心距
+const DIST_SUM = R_RING_EXT + R_SUM; // 2.40 + 3.24 = 5.64
+// 副轴高度恢复到默认位置 (原默认 Y=2.4+0.35=2.75，中心距严格保持 5.64 啮合)
 const POS_SUM_Y = 2.4 + 0.35;
 const DY_SUM = POS_SUM_Y - POS_PSD_Y;
 const DX_SUM = Math.sqrt(DIST_SUM * DIST_SUM - DY_SUM * DY_SUM);
 const POS_SUM_X = POS_PSD_X + DX_SUM;
 
-// 3. MG2 驱动齿轮 (28T) 与 副轴大齿轮 (70T) 中心距 (右上方偏置布局，严格避开 MG1 电机机壳)
-const DIST_MG2 = R_MG2 + R_SUM; // 1.12 + 2.80 = 3.92
+// 3. MG2 驱动齿轮 (27T) 与 副轴大齿轮 (81T) 中心距 (右上方偏置布局，严格避开 MG1 电机机壳)
+const DIST_MG2 = R_MG2 + R_SUM; // 1.08 + 3.24 = 4.32
 const DX_MG2_REL = 0.35;
 const DY_MG2_REL = Math.sqrt(DIST_MG2 * DIST_MG2 - DX_MG2_REL * DX_MG2_REL);
 const POS_MG2_X = POS_SUM_X + DX_MG2_REL;
@@ -540,8 +540,8 @@ function isDescendant(parent, child) {
 
 // 链条两轮公切线与包络几何精密预计算（严密外公切线几何闭环）
 function computeChainGeometry() {
-  const x1 = POS_SUM_X, y1 = POS_SUM_Y, r1 = R_FRONT_SPROCKET; // 12T 小链轮 (r1)
-  const x2 = POS_REAR_WHEEL_X, y2 = POS_REAR_WHEEL_Y, r2 = R_REAR_SPROCKET; // 45T 大链盘 (r2)
+  const x1 = POS_SUM_X, y1 = POS_SUM_Y, r1 = R_FRONT_SPROCKET; // 15T 小链轮 (r1)
+  const x2 = POS_REAR_WHEEL_X, y2 = POS_REAR_WHEEL_Y, r2 = R_REAR_SPROCKET; // 48T 大链盘 (r2)
   const dx = x2 - x1;
   const dy = y2 - y1;
   const d = Math.sqrt(dx * dx + dy * dy);
@@ -1082,18 +1082,18 @@ function initSceneAndModels() {
   mg2Shaft.position.set(0, 0, -0.45);
   mg2Group.add(mg2Shaft);
 
-  // MG2 驱动小齿轮 (28T实心盘面，带单组深青铜/钛金旋转定位 Marker)
-  mg2Pinion = createExternalGearMesh(Z_MG2_PINION, R_MG2, 0.85, materials.mg2Pinion, false, 0, true, 0.10, 0.72, 0x78350f, 1);
+  // MG2 驱动小齿轮 (27T实心盘面，带单组深青铜/钛金旋转定位 Marker)
+  mg2Pinion = createExternalGearMesh(Z_MG2_PINION, R_MG2, 0.85, materials.mg2Pinion, false, 0, true, 0.10, 0.70, 0x78350f, 1);
   mg2Pinion.position.set(0, 0, 2.4);
   mg2Group.add(mg2Pinion);
   assembly.add(mg2Group);
 
-  // --- F. 副轴动力汇总总成 (大齿轮 70T、阶梯轴与 12T 小链轮完全刚性一体化) ---
+  // --- F. 副轴动力汇总总成 (大齿轮 81T、阶梯轴与 15T 小链轮完全刚性一体化) ---
   outShaftGroup = new THREE.Group();
   outShaftGroup.position.set(POS_SUM_X, POS_SUM_Y, 0);
 
-  // 1. 副轴汇总大齿轮 (70T实心盘面)，带3组同色系深钛钢旋转定位 Marker
-  sumGear = createExternalGearMesh(Z_SUM_GEAR, R_SUM, 0.88, materials.aluminumMachined, false, 0, true, 0.20, 1.88, 0x64748b, 3);
+  // 1. 副轴汇总大齿轮 (81T实心盘面)，带3组同色系深钛钢旋转定位 Marker
+  sumGear = createExternalGearMesh(Z_SUM_GEAR, R_SUM, 0.88, materials.aluminumMachined, false, 0, true, 0.20, 2.20, 0x64748b, 3);
   sumGear.position.set(0, 0, 2.4);
   outShaftGroup.add(sumGear);
 
@@ -1110,7 +1110,7 @@ function initSceneAndModels() {
   sumShaftRod.position.set(0, 0, 3.45);
   outShaftGroup.add(sumShaftRod);
 
-  // 3. 终传 12T 小链轮，与副轴完全一体化花键紧固
+  // 3. 终传 15T 小链轮，与副轴完全一体化花键紧固
   frontSprocket = createExternalGearMesh(Z_FRONT_SPROCKET, R_FRONT_SPROCKET, 0.36, materials.chainSprocket, false, 0);
   frontSprocket.position.set(0, 0, 4.2);
   outShaftGroup.add(frontSprocket);
@@ -1253,8 +1253,8 @@ function initSceneAndModels() {
   sprocketCarrier.position.set(0, 0, 3.45);
   wheelGroup.add(sprocketCarrier);
 
-  // 后轮 45T 链盘 (实心盘面，带4组同色系暗铬钢旋转定位铆钉 Marker)
-  rearSprocketMesh = createExternalGearMesh(Z_REAR_SPROCKET, R_REAR_SPROCKET, 0.36, materials.chainSprocket, true, 2.2, true, 0.22, 3.15, 0x475569, 4);
+  // 后轮 48T 链盘 (实心盘面，带4组同色系暗铬钢旋转定位铆钉 Marker)
+  rearSprocketMesh = createExternalGearMesh(Z_REAR_SPROCKET, R_REAR_SPROCKET, 0.36, materials.chainSprocket, true, 2.2, true, 0.22, 3.35, 0x475569, 4);
   rearSprocketMesh.position.set(0, 0, 4.2);
   wheelGroup.add(rearSprocketMesh);
 
@@ -1376,7 +1376,7 @@ function initSceneAndModels() {
   // --- 全套齿轮解析相位精密对齐 ---
   // 齿形几何规律：齿顶中心位于 0.34 * step，齿槽底中心位于 0.84 * step (-0.16 * step)
 
-  // 1. 齿圈外齿 (60T) 与 副轴汇总大齿轮 (70T) 空间切向基准
+  // 1. 齿圈外齿 (60T) 与 副轴汇总大齿轮 (81T) 空间切向基准
   const phi_ring_to_sum = Math.atan2(POS_SUM_Y - POS_PSD_Y, POS_SUM_X - POS_PSD_X);
   const step_ring_ext = (Math.PI * 2) / Z_RING_EXT;
   const step_sum = (Math.PI * 2) / Z_SUM_GEAR;
@@ -1410,7 +1410,7 @@ function initSceneAndModels() {
   if (u_ice < 0) u_ice += 1.0;
   initialPhase.ice = (phi_carrier_to_ice + Math.PI) - u_ice * step_ice;
 
-  // 4. MG2 小齿轮 (28T) 与 副轴大齿轮 (70T) 互补齿位严密对齐
+  // 4. MG2 小齿轮 (27T) 与 副轴大齿轮 (81T) 互补齿位严密对齐
   const phi_sum_to_mg2 = Math.atan2(POS_MG2_Y - POS_SUM_Y, POS_MG2_X - POS_SUM_X);
   const step_mg2 = (Math.PI * 2) / Z_MG2_PINION;
   let sumToothAngleAtMg2 = (phi_sum_to_mg2 - initialPhase.sumShaft) % step_sum;
@@ -1455,11 +1455,11 @@ function initSceneAndModels() {
     { mesh: ringGearMesh, title: "双齿齿圈 (内48T/外60T)", desc: "内齿咬合行星轮，外齿啮合副轴大齿轮" },
     { mesh: mg1Housing, title: "MG1 电机 (调速/发电)", desc: "同轴直连太阳轮，实现 e-CVT 调速" },
     { mesh: mg2Housing, title: "MG2 主驱动电机", desc: "大扭矩主驱电机，直驱副轴" },
-    { mesh: mg2Pinion, title: "MG2 驱动齿轮 (28T)", desc: "28T (m=0.08)，减速比 2.50 驱动副轴" },
-    { mesh: sumGear, title: "副轴汇总大齿轮 (70T)", desc: "70T (m=0.08)，汇聚齿圈与 MG2 动力" },
-    { mesh: frontSprocket, title: "终传小链轮 (12T)", desc: "12T，与后链盘构成 3.75 终传比" },
+    { mesh: mg2Pinion, title: "MG2 驱动齿轮 (27T)", desc: "27T (m=0.08)，减速比 3.00 驱动副轴" },
+    { mesh: sumGear, title: "副轴汇总大齿轮 (81T)", desc: "81T (m=0.08)，汇聚齿圈与 MG2 动力" },
+    { mesh: frontSprocket, title: "终传小链轮 (15T)", desc: "15T，与后链盘构成 3.20 终传比" },
     { mesh: chainHitProxy, title: "520 滚子链条 (120节)", desc: "标准 520 规格，传递终传动力" },
-    { mesh: rearSprocketMesh, title: "后轮终传大链盘 (45T)", desc: "45T，终传比 3.75，驱动后轮" },
+    { mesh: rearSprocketMesh, title: "后轮终传大链盘 (48T)", desc: "48T，终传比 3.20，驱动后轮" },
     { mesh: rearAxle, title: "后轮穿心轴", desc: "高强度合金轴，刚性支承后轮" },
     { mesh: wheelGroup, title: "160/60-R17 后轮总成", desc: "17寸铝合金轮辋与跑车宽胎" },
     { mesh: swingarmGroup, title: "铝合金后摇臂", desc: "双臂悬架结构，枢轴间距145mm兼顾张紧与机匣空间" }

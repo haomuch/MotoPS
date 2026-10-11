@@ -57,10 +57,10 @@
 | **行星轮 (Planets)** | 15T | 2.1 mm | 16.2 mm | 安装于行星架(3个)，公转兼自转 |
 | **内齿圈 (Ring Int)** | 48T | 2.1 mm | 51.7 mm | 行星排参数 $K = 48 / 18 \approx 2.667$ |
 | **外齿圈 (Ring Ext)** | 60T | 2.2 mm | 66.2 mm | 啮合副轴汇总齿轮 |
-| **MG2 驱动小齿轮** | 28T | 2.2 mm | 30.9 mm | 驱动副轴大齿轮 |
-| **副轴汇总大齿轮** | 70T | 2.2 mm | 77.3 mm | $i_{\text{MG2}} = 70 / 28 = 2.500$ |
-| **终传小链轮** | 12T | 标准 520 | 30.4 mm | 副轴动力输出端 |
-| **后轮终传大链盘** | 45T | 标准 520 | 113.9 mm | 终传比 $i_{\text{chain}} = 45 / 12 = 3.750$ |
+| **MG2 驱动小齿轮** | 27T | 2.2 mm | 29.8 mm | 驱动副轴大齿轮 |
+| **副轴汇总大齿轮** | 81T | 2.2 mm | 89.4 mm | $i_{\text{MG2}} = 81 / 27 = 3.000$ |
+| **终传小链轮** | 15T | 标准 520 | 38.0 mm | 副轴动力输出端 |
+| **后轮终传大链盘** | 48T | 标准 520 | 121.5 mm | 终传比 $i_{\text{chain}} = 48 / 15 = 3.200$ |
 | **传动链条** | 520 滚子链 | 15.875 mm | - | 120节，后轮张紧设计 |
 | **后轮轮胎规格** | 160/60-R17 | - | 312.0 mm | 周长 1.916 m，跑车真空宽胎 |
 | **铝合金后摇臂** | 双臂对称悬架 | - | 577.7 mm | 适中布置，悬挂跳动链条平稳 |
@@ -78,11 +78,11 @@ $$\omega_{\text{wheel}} = \frac{v \times 1000}{60 \times C}\quad (\text{rpm})$$
 
 由链条终传比与副轴汇总关系：
 
-$$\omega_{\text{sum}} = \omega_{\text{wheel}} \times i_{\text{chain}} = \omega_{\text{wheel}} \times \frac{45}{12}$$
+$$\omega_{\text{sum}} = \omega_{\text{wheel}} \times i_{\text{chain}} = \omega_{\text{wheel}} \times \frac{48}{15}$$
 
-$$\omega_{\text{ring}} = \omega_{\text{sum}} \times i_{\text{R-SUM}} = \omega_{\text{sum}} \times \frac{70}{60}$$
+$$\omega_{\text{ring}} = \omega_{\text{sum}} \times i_{\text{R-SUM}} = \omega_{\text{sum}} \times \frac{81}{60}$$
 
-$$\omega_{\text{MG2}} = \omega_{\text{sum}} \times i_{\text{MG2}} = \omega_{\text{sum}} \times \frac{70}{28}$$
+$$\omega_{\text{MG2}} = \omega_{\text{sum}} \times i_{\text{MG2}} = \omega_{\text{sum}} \times \frac{81}{27}$$
 
 ### 2. 发动机与行星架转速关系
 设发动机曲轴转速为 $n_{\text{ICE}}$ (rpm)：
