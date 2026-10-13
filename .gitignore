@@ -1,0 +1,58 @@
+# Session / scratch folders
+.workbuddy/
+scratch/
+
+# OS generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# Editors / IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+*.sublime-workspace
+*.sublime-project
+
+# Node.js (in case tooling is added later)
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Logs
+logs/
+*.log
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+
+# Build output
+dist/
+build/
+out/
+
+# Temp / cache files
+.cache/
+*.tmp
+*.bak
+*.orig
+*.rej
+
+# Python (scratch scripts)
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+PATENT-FEASIBILITY-ASSESSMENT.md
