@@ -64,9 +64,8 @@ function solveExactChainCenterDistance(r1, r2, targetLen) {
 // 发动机气缸前倾角 (25°，双缸 DOHC 跑车典型前倾布局)
 const ICE_TILT = 25 * (Math.PI / 180);
 
-// 轴系中心坐标常量 (MG1 轴 / 行星排主轴保持低重心基准 Y=2.75)
-const POS_PSD_X = 0;
-const POS_PSD_Y = 2.75;
+// 轴系中心坐标常量 (以副轴前链轮轴心作为 X=0 坐标原点，居中平衡整车 3D 展示)
+const POS_SUM_X = 0;
 
 // 1. 摩托车实际悬挂设计需求：前后链轮轴心连线相对于水平地面呈现 5° 倾斜角 (适度防下蹲 anti-squat 悬挂几何)
 const CHAIN_INCLINE_ANGLE = 5 * (Math.PI / 180); // 5° 倾角
@@ -76,18 +75,21 @@ const POS_REAR_WHEEL_Y = 3.0;
 // 副轴高度略微抬高，满足前后链轮轴心连线呈现 5° 倾角：
 const POS_SUM_Y = POS_REAR_WHEEL_Y + DIST_CHAIN_EXACT * Math.sin(CHAIN_INCLINE_ANGLE);
 
+// MG1 轴 / 行星排主轴高度基准 (保持低重心基准 Y=2.75)
+const POS_PSD_Y = 2.75;
+// 齿圈外齿 (60T) 与 副轴汇总大齿轮 (81T) 啮合中心距严格闭环
+const DIST_SUM = R_RING_EXT + R_SUM; // 2.40 + 3.24 = 5.64
+const DY_SUM = POS_SUM_Y - POS_PSD_Y;
+const DX_SUM = Math.sqrt(DIST_SUM * DIST_SUM - DY_SUM * DY_SUM);
+// 副轴为 X=0 原点，MG1 轴 / 行星排位于副轴前方 (-X 方向)
+const POS_PSD_X = POS_SUM_X - DX_SUM;
+
 // 2. 发动机曲轴与行星架输入齿轮啮合位置略微向前调整，
 // 使得两者啮合点与 MG1 轴的连线方向与发动机气缸中心纵向直线平行 (同向倾角 25°，方向角 115°)
 const DIST_ICE = R_ICE + R_CARRIER_IN; // 2.28 + 3.28 = 5.56
 const ANG_ICE_DEFAULT = Math.PI / 2 + ICE_TILT;
 const POS_ICE_X = POS_PSD_X - Math.sin(ICE_TILT) * DIST_ICE;
 const POS_ICE_Y = POS_PSD_Y + Math.cos(ICE_TILT) * DIST_ICE;
-
-// 齿圈外齿 (60T) 与 副轴汇总大齿轮 (81T) 啮合中心距严格闭环
-const DIST_SUM = R_RING_EXT + R_SUM; // 2.40 + 3.24 = 5.64
-const DY_SUM = POS_SUM_Y - POS_PSD_Y;
-const DX_SUM = Math.sqrt(DIST_SUM * DIST_SUM - DY_SUM * DY_SUM);
-const POS_SUM_X = POS_PSD_X + DX_SUM;
 
 // 3. MG2 驱动齿轮 (27T) 与 副轴大齿轮 (81T) 中心距
 // 略微向前调整 MG2 布局：合理收紧 MG1 与 MG2 电机间隙，同时与发动机曲轴箱保持充裕安全净空 (>24mm)
@@ -657,7 +659,7 @@ function initSceneAndModels() {
   scene.background = new THREE.Color(0x0a1120);
 
   camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 2000);
-  camera.position.set(26, 20, 36);
+  camera.position.set(25.5, 20, 36);
 
   renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "high-performance" });
   renderer.setSize(width, height);
@@ -671,7 +673,8 @@ function initSceneAndModels() {
   controls = new THREE.OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.dampingFactor = 0.06;
-  controls.target.set(10, 4.5, 0);
+  // 视口观察焦点偏向动力核心机构 (X=8.5，让发动机、行星排与电驱动中枢处于视觉核心，整车适度右偏)
+  controls.target.set(8.5, 4.2, 0);
   controls.maxPolarAngle = Math.PI / 2 + 0.08;
 
   // 根据视口屏幕宽度自动计算并应用最佳等比缩放
@@ -682,14 +685,14 @@ function initSceneAndModels() {
   scene.add(ambientLight);
 
   const mainSun = new THREE.DirectionalLight(0xfffdf5, 1.85);
-  mainSun.position.set(30, 45, 35);
+  mainSun.position.set(25, 45, 35);
   mainSun.castShadow = true;
   mainSun.shadow.mapSize.width = 2048;
   mainSun.shadow.mapSize.height = 2048;
   mainSun.shadow.bias = -0.0001;
-  // 拓展阴影视锥体，完整覆盖曲轴发动机前端(X=-12)至后轮最远端全宽总成(X=43.62)
-  mainSun.shadow.camera.left = -18;
-  mainSun.shadow.camera.right = 48;
+  // 拓展阴影视锥体，完整覆盖曲轴发动机前端(X=-16)至后轮最远端全宽总成(X=38)
+  mainSun.shadow.camera.left = -23;
+  mainSun.shadow.camera.right = 43;
   mainSun.shadow.camera.top = 22;
   mainSun.shadow.camera.bottom = -16;
   mainSun.shadow.camera.near = 10;
@@ -697,11 +700,11 @@ function initSceneAndModels() {
   scene.add(mainSun);
 
   const fillLightFront = new THREE.DirectionalLight(0x38bdf8, 1.0);
-  fillLightFront.position.set(-25, 20, 30);
+  fillLightFront.position.set(-30, 20, 30);
   scene.add(fillLightFront);
 
   const backLight = new THREE.DirectionalLight(0xa78bfa, 0.9);
-  backLight.position.set(20, 15, -35);
+  backLight.position.set(15, 15, -35);
   scene.add(backLight);
 
   const bottomBounceLight = new THREE.DirectionalLight(0xe2e8f0, 0.65);
@@ -710,7 +713,7 @@ function initSceneAndModels() {
 
   // Floor Grid (与 160/60-R17 真实后轮外半径 11.30 紧密贴合: 3.0 - 11.30 = -8.30)
   const grid = new THREE.GridHelper(100, 100, 0x334155, 0x1e293b);
-  grid.position.y = -8.30;
+  grid.position.set(8.5, -8.30, 0);
   scene.add(grid);
 
   // 材质库
@@ -1423,7 +1426,7 @@ function initSceneAndModels() {
   // 枢轴高度相应匹配 5° 倾角平叉悬挂几何，距副轴大齿轮外缘留出充裕机匣壁厚与护罩安装空间，
   // 且在后轮上下跳动时链条张力变化极小，同时实现最佳防下蹲 (anti-squat) 动力学特性
   const PIVOT_DX_FROM_SUM = 5.25; // 枢轴距副轴中心 X 轴间距 (约 145mm)
-  const pivotX = POS_SUM_X + PIVOT_DX_FROM_SUM; // 约 10.31
+  const pivotX = POS_SUM_X + PIVOT_DX_FROM_SUM; // 约 5.25
   // 枢轴高度位于前后链轮 5° 倾角基准连线上 (略低于副轴约 13mm，上下链条运行充裕避让)
   const pivotY = POS_SUM_Y - PIVOT_DX_FROM_SUM * Math.tan(CHAIN_INCLINE_ANGLE); // 约 4.79
 
@@ -1591,7 +1594,7 @@ function initSceneAndModels() {
     { mesh: rearSprocketMesh, title: "后轮终传大链盘 (48T)", desc: "48T，终传比 3.20，驱动后轮" },
     { mesh: rearAxle, title: "后轮穿心轴", desc: "高强度合金轴，刚性支承后轮" },
     { mesh: wheelGroup, title: "160/60-R17 后轮总成", desc: "17寸铝合金轮辋与跑车宽胎" },
-    { mesh: swingarmGroup, title: "铝合金后摇臂", desc: "5°工程倾角双臂悬架，枢轴精准匹配前后链轮中心线并实现最佳防下蹲" }
+    { mesh: swingarmGroup, title: "铝合金后摇臂", desc: "双臂后悬架，5°防下蹲倾角" }
   );
   planetMeshes.forEach((p, idx) => {
     interactiveMeshes.unshift({ mesh: p.mesh, title: `行星轮 #${idx + 1} (15T)`, desc: "15T (m=0.078)，公转自转分流动力" });
@@ -1834,15 +1837,15 @@ function setupInteractions() {
 
   btnViewLeft.onclick = () => {
     setActiveViewBtn(btnViewLeft);
-    moveCameraTo(new THREE.Vector3(10, 5, 42), new THREE.Vector3(10, 5, 0));
+    moveCameraTo(new THREE.Vector3(8.5, 4.2, 45), new THREE.Vector3(8.5, 4.2, 0));
   };
   btnViewTop.onclick = () => {
     setActiveViewBtn(btnViewTop);
-    moveCameraTo(new THREE.Vector3(10, 45, 0.1), new THREE.Vector3(10, 4, 0));
+    moveCameraTo(new THREE.Vector3(8.5, 48, 0.1), new THREE.Vector3(8.5, 4.2, 0));
   };
   btnViewIso.onclick = () => {
     setActiveViewBtn(btnViewIso);
-    moveCameraTo(new THREE.Vector3(26, 20, 32), new THREE.Vector3(10, 4.5, 0));
+    moveCameraTo(new THREE.Vector3(25.5, 20, 36), new THREE.Vector3(8.5, 4.2, 0));
   };
 
   const btnExplode = document.getElementById('btn-explode');
@@ -1857,6 +1860,9 @@ function setupInteractions() {
 
 let currentCameraAnimId = null;
 function moveCameraTo(pos, target) {
+  if (camera.position.distanceTo(pos) < 0.05 && controls.target.distanceTo(target) < 0.05) {
+    return;
+  }
   if (currentCameraAnimId) {
     cancelAnimationFrame(currentCameraAnimId);
     currentCameraAnimId = null;
