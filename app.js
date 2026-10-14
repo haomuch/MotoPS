@@ -64,12 +64,17 @@ function solveExactChainCenterDistance(r1, r2, targetLen) {
 // 发动机气缸前倾角 (25°，双缸 DOHC 跑车典型前倾布局)
 const ICE_TILT = 25 * (Math.PI / 180);
 
-// 轴系中心坐标常量 (MG1 轴位置下调到与副轴同一高度 Y=2.75)
+// 轴系中心坐标常量 (MG1 轴 / 行星排主轴保持低重心基准 Y=2.75)
 const POS_PSD_X = 0;
-// 副轴高度基准 (Y = 2.4 + 0.35 = 2.75)
-const POS_SUM_Y = 2.4 + 0.35;
-// 1. MG1 轴位置下调到与副轴同一高度
-const POS_PSD_Y = POS_SUM_Y;
+const POS_PSD_Y = 2.75;
+
+// 1. 摩托车实际悬挂设计需求：前后链轮轴心连线相对于水平地面呈现 5° 倾斜角 (适度防下蹲 anti-squat 悬挂几何)
+const CHAIN_INCLINE_ANGLE = 5 * (Math.PI / 180); // 5° 倾角
+// 后轮轴高度（基于 160/60-R17 轮辋胎径与地面接触切线基准 Y=3.0）
+const DIST_CHAIN_EXACT = solveExactChainCenterDistance(R_FRONT_SPROCKET, R_REAR_SPROCKET, CHAIN_TARGET_LEN);
+const POS_REAR_WHEEL_Y = 3.0;
+// 副轴高度略微抬高，满足前后链轮轴心连线呈现 5° 倾角：
+const POS_SUM_Y = POS_REAR_WHEEL_Y + DIST_CHAIN_EXACT * Math.sin(CHAIN_INCLINE_ANGLE);
 
 // 2. 发动机曲轴与行星架输入齿轮啮合位置略微向前调整，
 // 使得两者啮合点与 MG1 轴的连线方向与发动机气缸中心纵向直线平行 (同向倾角 25°，方向角 115°)
@@ -78,22 +83,21 @@ const ANG_ICE_DEFAULT = Math.PI / 2 + ICE_TILT;
 const POS_ICE_X = POS_PSD_X - Math.sin(ICE_TILT) * DIST_ICE;
 const POS_ICE_Y = POS_PSD_Y + Math.cos(ICE_TILT) * DIST_ICE;
 
-// 齿圈外齿 (60T) 与 副轴汇总大齿轮 (81T) 中心距
+// 齿圈外齿 (60T) 与 副轴汇总大齿轮 (81T) 啮合中心距严格闭环
 const DIST_SUM = R_RING_EXT + R_SUM; // 2.40 + 3.24 = 5.64
-const DY_SUM = POS_SUM_Y - POS_PSD_Y; // 共面等高，差值为 0
-const DX_SUM = Math.sqrt(DIST_SUM * DIST_SUM - DY_SUM * DY_SUM); // 严格等于 DIST_SUM
+const DY_SUM = POS_SUM_Y - POS_PSD_Y;
+const DX_SUM = Math.sqrt(DIST_SUM * DIST_SUM - DY_SUM * DY_SUM);
 const POS_SUM_X = POS_PSD_X + DX_SUM;
 
-// 3. MG2 驱动齿轮 (27T) 与 副轴大齿轮 (81T) 中心距 (向前偏置布局，收紧与 MG1 电机间距)
+// 3. MG2 驱动齿轮 (27T) 与 副轴大齿轮 (81T) 中心距
+// 略微向前调整 MG2 布局：合理收紧 MG1 与 MG2 电机间隙，同时与发动机曲轴箱保持充裕安全净空 (>24mm)
 const DIST_MG2 = R_MG2 + R_SUM; // 1.08 + 3.24 = 4.32
-const DX_MG2_REL = -1.05; // 略微向前移动，收紧 MG1 与 MG2 之间距离至紧凑布局 (间距约 16.7mm)
+const DX_MG2_REL = -1.25; // 向前偏置收紧两电机间距
 const DY_MG2_REL = Math.sqrt(DIST_MG2 * DIST_MG2 - DX_MG2_REL * DX_MG2_REL);
 const POS_MG2_X = POS_SUM_X + DX_MG2_REL;
 const POS_MG2_Y = POS_SUM_Y + DY_MG2_REL;
 
 // 后轮轴位置（严格根据 120 节链条张紧计算自动对齐，保证总周长等于 120 * CHAIN_PITCH）
-const DIST_CHAIN_EXACT = solveExactChainCenterDistance(R_FRONT_SPROCKET, R_REAR_SPROCKET, CHAIN_TARGET_LEN);
-const POS_REAR_WHEEL_Y = 3.0;
 const DY_CHAIN = POS_REAR_WHEEL_Y - POS_SUM_Y;
 const POS_REAR_WHEEL_X = POS_SUM_X + Math.sqrt(DIST_CHAIN_EXACT * DIST_CHAIN_EXACT - DY_CHAIN * DY_CHAIN);
 
@@ -1416,31 +1420,43 @@ function initSceneAndModels() {
   const armMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.85, roughness: 0.35 });
 
   // 现代跑车黄金适中悬挂工程布局：后摇臂枢轴距副轴前链轮轴心约 145mm (X轴间距 5.25)，
-  // 距副轴大齿轮外缘留出约 46mm 充裕机匣壁厚与护罩安装空间，同时在后轮压缩跳动时链条张力变化极小
-  const PIVOT_DX_FROM_SUM = 5.25; // 枢轴距副轴中心 X 轴间距 (约 145mm，摇臂平叉长约 578mm)
-  const pivotX = POS_SUM_X + PIVOT_DX_FROM_SUM; // 约 10.28
-  const armLength = POS_REAR_WHEEL_X - pivotX;
+  // 枢轴高度相应匹配 5° 倾角平叉悬挂几何，距副轴大齿轮外缘留出充裕机匣壁厚与护罩安装空间，
+  // 且在后轮上下跳动时链条张力变化极小，同时实现最佳防下蹲 (anti-squat) 动力学特性
+  const PIVOT_DX_FROM_SUM = 5.25; // 枢轴距副轴中心 X 轴间距 (约 145mm)
+  const pivotX = POS_SUM_X + PIVOT_DX_FROM_SUM; // 约 10.31
+  // 枢轴高度位于前后链轮 5° 倾角基准连线上 (略低于副轴约 13mm，上下链条运行充裕避让)
+  const pivotY = POS_SUM_Y - PIVOT_DX_FROM_SUM * Math.tan(CHAIN_INCLINE_ANGLE); // 约 4.79
+
+  // 摇臂三维实体长度与三维倾斜中心
+  const armLength = Math.hypot(POS_REAR_WHEEL_X - pivotX, POS_REAR_WHEEL_Y - pivotY);
   const armMidX = (pivotX + POS_REAR_WHEEL_X) / 2;
+  const armMidY = (pivotY + POS_REAR_WHEEL_Y) / 2;
+  const swingarmAngle = Math.atan2(POS_REAR_WHEEL_Y - pivotY, POS_REAR_WHEEL_X - pivotX);
   const armGeo = new THREE.BoxGeometry(armLength, 1.35, 1.0);
 
   const armZ = 5.3;
   const leftArm = new THREE.Mesh(armGeo, armMat);
-  leftArm.position.set(armMidX, 3.0, armZ);
+  leftArm.position.set(armMidX, armMidY, armZ);
+  leftArm.rotation.z = swingarmAngle;
   swingarmGroup.add(leftArm);
 
   const rightArm = new THREE.Mesh(armGeo, armMat);
-  rightArm.position.set(armMidX, 3.0, -armZ);
+  rightArm.position.set(armMidX, armMidY, -armZ);
+  rightArm.rotation.z = swingarmAngle;
   swingarmGroup.add(rightArm);
 
   const pivotGeo = new THREE.CylinderGeometry(0.85, 0.85, armZ * 2 + 1.0, 24);
   pivotGeo.rotateX(Math.PI / 2);
   const pivot = new THREE.Mesh(pivotGeo, armMat);
-  pivot.position.set(pivotX, 2.8, 0.0);
+  pivot.position.set(pivotX, pivotY, 0.0);
   swingarmGroup.add(pivot);
 
   const braceGeo = new THREE.BoxGeometry(1.6, 1.2, (armZ - 0.5) * 2);
   const brace = new THREE.Mesh(braceGeo, armMat);
-  brace.position.set(pivotX + 1.8, 2.9, 0.0);
+  const braceX = pivotX + Math.cos(swingarmAngle) * 1.8;
+  const braceY = pivotY + Math.sin(swingarmAngle) * 1.8;
+  brace.position.set(braceX, braceY, 0.0);
+  brace.rotation.z = swingarmAngle;
   swingarmGroup.add(brace);
 
   // 后轮固定穿心轴与左右锁紧螺母 (刚性支承于摇臂平叉，车轮在其上旋转)
@@ -1575,7 +1591,7 @@ function initSceneAndModels() {
     { mesh: rearSprocketMesh, title: "后轮终传大链盘 (48T)", desc: "48T，终传比 3.20，驱动后轮" },
     { mesh: rearAxle, title: "后轮穿心轴", desc: "高强度合金轴，刚性支承后轮" },
     { mesh: wheelGroup, title: "160/60-R17 后轮总成", desc: "17寸铝合金轮辋与跑车宽胎" },
-    { mesh: swingarmGroup, title: "铝合金后摇臂", desc: "双臂悬架结构，枢轴间距145mm兼顾张紧与机匣空间" }
+    { mesh: swingarmGroup, title: "铝合金后摇臂", desc: "5°工程倾角双臂悬架，枢轴精准匹配前后链轮中心线并实现最佳防下蹲" }
   );
   planetMeshes.forEach((p, idx) => {
     interactiveMeshes.unshift({ mesh: p.mesh, title: `行星轮 #${idx + 1} (15T)`, desc: "15T (m=0.078)，公转自转分流动力" });
