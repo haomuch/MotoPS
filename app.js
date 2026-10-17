@@ -145,10 +145,10 @@ function calculateKinematics(speedKmh, iceRpm) {
 }
 
 // 精确外齿齿轮几何体 (保持完整实心盘面机械质感，支持多组同色系高协调度旋转定位 Marker)
-function createExternalGearMesh(teeth, pitchRadius, thickness, material, isHollow, innerRadius, addMarker = false, markerRadius = 0.20, markerDist = 0, markerColor = null, numMarkers = 3) {
+function createExternalGearMesh(teeth, pitchRadius, thickness, material, isHollow, innerRadius, addMarker = false, markerRadius = 0.20, markerDist = 0, markerColor = null, numMarkers = 3, addendumCoef = 1.0) {
   const shape = new THREE.Shape();
   const m = (2 * pitchRadius) / teeth;
-  const ha = 1.0 * m;
+  const ha = addendumCoef * m;
   const hf = 1.2 * m;
   const rOuter = pitchRadius + ha;
   const rRoot = Math.max(0.1, pitchRadius - hf);
@@ -255,13 +255,13 @@ function createExternalGearMesh(teeth, pitchRadius, thickness, material, isHollo
 }
 
 // 制作内外双齿齿圈：外有 60 个外齿(m=0.10)，内有 54 个内齿(m=0.09)，环壁兼具紧凑轻量与高抗扭刚度
-function createDualGearedRingMesh(intTeeth, intPitchRadius, extTeeth, extPitchRadius, thickness, material) {
+function createDualGearedRingMesh(intTeeth, intPitchRadius, extTeeth, extPitchRadius, thickness, material, addendumCoef = 1.0) {
   const shape = new THREE.Shape();
   const mExt = (2 * extPitchRadius) / extTeeth;
   const mInt = (2 * intPitchRadius) / intTeeth;
-  const haExt = 1.0 * mExt;
+  const haExt = addendumCoef * mExt;
   const hfExt = 1.2 * mExt;
-  const haInt = 1.0 * mInt;
+  const haInt = addendumCoef * mInt;
   const hfInt = 1.2 * mInt;
 
   // 1. 外齿轮廓（外向凸出）
@@ -1036,7 +1036,7 @@ function initSceneAndModels() {
 
   // 太阳轮 (18T, 内部模数 0.078, R=0.702)
   // 太阳轮中心挖空至 R=0.52，正好等于 MG1 电机轴直径 1.04 的一半，轴贯穿其中且端面处严丝合缝
-  sunGear = createExternalGearMesh(Z_SUN, R_SUN, 0.88, materials.sun, true, 0.52);
+  sunGear = createExternalGearMesh(Z_SUN, R_SUN, 0.88, materials.sun, true, 0.52, false, 0, 0, null, 3, 0.8);
   sunGear.position.set(POS_PSD_X, POS_PSD_Y, 2.4);
   assembly.add(sunGear);
 
@@ -1117,7 +1117,7 @@ function initSceneAndModels() {
   pinCapGeo.rotateX(Math.PI / 2);
 
   // 行星齿轮共享几何体 (单例化避免重复执行 3 次高开销 Extrude 剖分)
-  const sharedPlanetBaseMesh = createExternalGearMesh(Z_PLANET, R_PLANET, 0.78, materials.planet, false, 0);
+  const sharedPlanetBaseMesh = createExternalGearMesh(Z_PLANET, R_PLANET, 0.78, materials.planet, false, 0, false, 0, 0, null, 3, 0.8);
   const sharedPlanetGeo = sharedPlanetBaseMesh.geometry;
 
   for (let i = 0; i < 3; i++) {
@@ -1169,7 +1169,7 @@ function initSceneAndModels() {
   assembly.add(carrierAssembly);
 
   // --- D. 一体化轻量高刚度双齿齿圈 (内齿 54T, 外齿 60T) ---
-  ringGearMesh = createDualGearedRingMesh(Z_RING_INT, R_RING_INT, Z_RING_EXT, R_RING_EXT, 0.88, materials.ring);
+  ringGearMesh = createDualGearedRingMesh(Z_RING_INT, R_RING_INT, Z_RING_EXT, R_RING_EXT, 0.88, materials.ring, 0.8);
   ringGearMesh.position.set(POS_PSD_X, POS_PSD_Y, 2.4);
   assembly.add(ringGearMesh);
 
