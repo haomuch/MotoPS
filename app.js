@@ -1520,13 +1520,15 @@ function initSceneAndModels() {
   const step_sun = (Math.PI * 2) / Z_SUN;
   const step_planet = (Math.PI * 2) / Z_PLANET;
 
-  // 行星架转角与齿圈内齿槽几何相位严格锁死绑定
-  initialPhase.carrier = initialPhase.ring + 0.84 * step_ring_int;
+  // 行星架转角与齿圈内齿 (齿顶 0.34*step) 几何相位严格锁死绑定：
+  // 行星轮朝向齿圈一侧为齿槽(0.84)，需齿圈内齿齿顶(0.34)精确嵌入该齿槽方能正确啮合
+  initialPhase.carrier = initialPhase.ring + 0.34 * step_ring_int;
 
   // 太阳轮转角严格以行星架空间角度为参考基准，确保三颗行星轮连线上太阳轮均为齿槽
   initialPhase.sun = initialPhase.carrier - 0.84 * step_sun;
 
-  // 行星轮在朝向太阳轮处呈齿顶 (0.34 * step_planet)；因 Z_PLANET=18 为偶数齿，背向太阳轮外侧同为齿顶入齿圈内齿槽
+  // 行星轮朝向太阳轮处呈齿顶 (0.34*step_planet)，另一侧(朝向齿圈)则呈齿槽(0.84*step_planet)，
+  // 恰好承接上一步使齿圈内齿顶(0.34)精确嵌入：太阳轮-行星轮、齿圈-行星轮内外双向齿形闭环对齐
   planetMeshes.forEach(p => {
     initialPhase.planets[p.index] = (p.angleOffset + Math.PI) - 0.34 * step_planet;
   });
@@ -1851,9 +1853,9 @@ function setupInteractions() {
   const btnExplode = document.getElementById('btn-explode');
   btnExplode.onclick = () => {
     isExploded = !isExploded;
-    btnExplode.innerText = isExploded ? "复原总成" : "爆炸图";
+    btnExplode.innerText = isExploded ? "复原总成" : "爆炸分解";
     btnExplode.className = isExploded
-      ? "px-3 py-1.5 text-xs rounded-xl bg-amber-500 text-slate-950 font-bold transition shadow-lg"
+      ? "px-3 py-1.5 text-xs rounded-xl bg-amber-500 text-slate-950 font-bold transition shadow-lg border border-transparent"
       : "px-3 py-1.5 text-xs rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 transition font-medium border border-amber-500/30";
   };
 }
