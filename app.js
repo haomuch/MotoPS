@@ -383,6 +383,179 @@ function createBrakeDiscMesh(radius, thickness) {
   return new THREE.Mesh(geometry, brakeMat);
 }
 
+// 制作 48T 摩托车轻量化竞技大链盘 (赛车级六窗圆角轻量化镂空、6组法兰螺栓安装孔、辐条二级减重孔与双色阶梯盘面)
+function createLightweightRearSprocketMesh(teeth, pitchRadius, thickness, sprocketMat, steelMat, machinedMat) {
+  const shape = new THREE.Shape();
+  const m = (2 * pitchRadius) / teeth;
+  const ha = 1.0 * m;
+  const hf = 1.2 * m;
+  const rOuter = pitchRadius + ha;
+  const rRoot = Math.max(0.1, pitchRadius - hf);
+  const step = (Math.PI * 2) / teeth;
+
+  for (let i = 0; i < teeth; i++) {
+    const a0 = i * step;
+    const a1 = a0 + step * 0.24;
+    const a2 = a0 + step * 0.44;
+    const a3 = a0 + step * 0.68;
+
+    const p0x = Math.cos(a0) * rRoot;
+    const p0y = Math.sin(a0) * rRoot;
+    const p1x = Math.cos(a1) * rOuter;
+    const p1y = Math.sin(a1) * rOuter;
+    const p2x = Math.cos(a2) * rOuter;
+    const p2y = Math.sin(a2) * rOuter;
+    const p3x = Math.cos(a3) * rRoot;
+    const p3y = Math.sin(a3) * rRoot;
+
+    if (i === 0) shape.moveTo(p0x, p0y);
+    else shape.lineTo(p0x, p0y);
+    shape.lineTo(p1x, p1y);
+    shape.lineTo(p2x, p2y);
+    shape.lineTo(p3x, p3y);
+  }
+  shape.closePath();
+
+  // 1. 中心大安装定位孔 (R = 1.55)
+  const centerHole = new THREE.Path();
+  centerHole.absarc(0, 0, 1.55, 0, Math.PI * 2, true);
+  shape.holes.push(centerHole);
+
+  // 2. 6 组法兰固定螺栓孔 (分布于 PCD R = 2.22)
+  const numBolts = 6;
+  const rBoltPCD = 2.22;
+  const rBoltHole = 0.17;
+  for (let b = 0; b < numBolts; b++) {
+    const ang = (b * Math.PI * 2) / numBolts;
+    const bx = Math.cos(ang) * rBoltPCD;
+    const by = Math.sin(ang) * rBoltPCD;
+    const bHole = new THREE.Path();
+    bHole.absarc(bx, by, rBoltHole, 0, Math.PI * 2, true);
+    shape.holes.push(bHole);
+  }
+
+  // 3. 6 组赛道级平滑圆角轻量化镂空窗 (分布于 R = 2.62 ~ 3.65 之间)
+  const rIn = 2.62;
+  const rOut = 3.65;
+  const cornerR = 0.12;
+  for (let w = 0; w < numBolts; w++) {
+    const centerAng = (w + 0.5) * (Math.PI * 2 / numBolts);
+    const halfSpan = (Math.PI * 2 / numBolts) * 0.33;
+    const a0 = centerAng - halfSpan;
+    const a1 = centerAng + halfSpan;
+
+    const dAngIn = cornerR / rIn;
+    const dAngOut = cornerR / rOut;
+
+    const p0 = { x: Math.cos(a0 + dAngOut) * rOut, y: Math.sin(a0 + dAngOut) * rOut };
+    const p1 = { x: Math.cos(a1 - dAngOut) * rOut, y: Math.sin(a1 - dAngOut) * rOut };
+    const cornerOut1 = { x: Math.cos(a1) * rOut, y: Math.sin(a1) * rOut };
+    const p2 = { x: Math.cos(a1) * (rOut - cornerR), y: Math.sin(a1) * (rOut - cornerR) };
+
+    const p3 = { x: Math.cos(a1) * (rIn + cornerR), y: Math.sin(a1) * (rIn + cornerR) };
+    const cornerIn1 = { x: Math.cos(a1) * rIn, y: Math.sin(a1) * rIn };
+    const p4 = { x: Math.cos(a1 - dAngIn) * rIn, y: Math.sin(a1 - dAngIn) * rIn };
+
+    const p5 = { x: Math.cos(a0 + dAngIn) * rIn, y: Math.sin(a0 + dAngIn) * rIn };
+    const cornerIn0 = { x: Math.cos(a0) * rIn, y: Math.sin(a0) * rIn };
+    const p6 = { x: Math.cos(a0) * (rIn + cornerR), y: Math.sin(a0) * (rIn + cornerR) };
+
+    const p7 = { x: Math.cos(a0) * (rOut - cornerR), y: Math.sin(a0) * (rOut - cornerR) };
+    const cornerOut0 = { x: Math.cos(a0) * rOut, y: Math.sin(a0) * rOut };
+
+    const winPath = new THREE.Path();
+    winPath.moveTo(p0.x, p0.y);
+    winPath.absarc(0, 0, rOut, a0 + dAngOut, a1 - dAngOut, false);
+    winPath.quadraticCurveTo(cornerOut1.x, cornerOut1.y, p2.x, p2.y);
+    winPath.lineTo(p3.x, p3.y);
+    winPath.quadraticCurveTo(cornerIn1.x, cornerIn1.y, p4.x, p4.y);
+    winPath.absarc(0, 0, rIn, a1 - dAngIn, a0 + dAngIn, true);
+    winPath.quadraticCurveTo(cornerIn0.x, cornerIn0.y, p6.x, p6.y);
+    winPath.lineTo(p7.x, p7.y);
+    winPath.quadraticCurveTo(cornerOut0.x, cornerOut0.y, p0.x, p0.y);
+    shape.holes.push(winPath);
+  }
+
+  // 4. 6 组轮辐二级减重圆孔 (与螺栓同向分布在辐条中心，R = 3.15)
+  const rSpokeHolePCD = 3.15;
+  const rSpokeHole = 0.16;
+  for (let s = 0; s < numBolts; s++) {
+    const ang = (s * Math.PI * 2) / numBolts;
+    const sx = Math.cos(ang) * rSpokeHolePCD;
+    const sy = Math.sin(ang) * rSpokeHolePCD;
+    const sHole = new THREE.Path();
+    sHole.absarc(sx, sy, rSpokeHole, 0, Math.PI * 2, true);
+    shape.holes.push(sHole);
+  }
+
+  const extrudeSettings = {
+    depth: thickness,
+    bevelEnabled: true,
+    bevelSegments: 2,
+    steps: 1,
+    bevelSize: 0.015,
+    bevelThickness: 0.015
+  };
+  const geometry = new THREE.ExtrudeGeometry(shape, extrudeSettings);
+  geometry.center();
+  const mesh = new THREE.Mesh(geometry, sprocketMat);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+
+  // 齿圈内侧精车轻量化环形下沉台阶 (外侧面 +Z，双色竞技质感)
+  const stepRingGeo = new THREE.CylinderGeometry(3.82, 3.82, 0.04, 48, 1, true);
+  stepRingGeo.rotateX(Math.PI / 2);
+  const stepRing = new THREE.Mesh(stepRingGeo, machinedMat);
+  stepRing.position.set(0, 0, thickness / 2 + 0.01);
+  mesh.add(stepRing);
+
+  // 6 组高强度链轮紧固螺栓与带凸缘防松六角螺母 (同轴刚性锁紧在链盘上)
+  const boltStudGeo = new THREE.CylinderGeometry(0.15, 0.15, 0.52, 16);
+  boltStudGeo.rotateX(Math.PI / 2);
+  const boltWasherGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.04, 16);
+  boltWasherGeo.rotateX(Math.PI / 2);
+  const boltNutGeo = new THREE.CylinderGeometry(0.26, 0.26, 0.14, 6);
+  boltNutGeo.rotateX(Math.PI / 2);
+  const boltTipGeo = new THREE.CylinderGeometry(0.14, 0.14, 0.08, 16);
+  boltTipGeo.rotateX(Math.PI / 2);
+  const boltHeadGeo = new THREE.CylinderGeometry(0.30, 0.30, 0.06, 16);
+  boltHeadGeo.rotateX(Math.PI / 2);
+
+  for (let b = 0; b < numBolts; b++) {
+    const ang = (b * Math.PI * 2) / numBolts;
+    const bx = Math.cos(ang) * rBoltPCD;
+    const by = Math.sin(ang) * rBoltPCD;
+
+    // 螺柱贯穿体 (Z 轴相对链盘中心)
+    const stud = new THREE.Mesh(boltStudGeo, steelMat);
+    stud.position.set(bx, by, 0.04);
+    mesh.add(stud);
+
+    // 外侧垫圈 (+Z)
+    const washer = new THREE.Mesh(boltWasherGeo, steelMat);
+    washer.position.set(bx, by, thickness / 2 + 0.03);
+    mesh.add(washer);
+
+    // 外侧防松六角螺母 (+Z)
+    const nut = new THREE.Mesh(boltNutGeo, steelMat);
+    nut.position.set(bx, by, thickness / 2 + 0.10);
+    nut.rotation.z = ang;
+    mesh.add(nut);
+
+    // 外露螺柱尖端 (+Z)
+    const tip = new THREE.Mesh(boltTipGeo, steelMat);
+    tip.position.set(bx, by, thickness / 2 + 0.19);
+    mesh.add(tip);
+
+    // 内侧固定螺栓头 (-Z，贴合在法兰盘背面)
+    const head = new THREE.Mesh(boltHeadGeo, steelMat);
+    head.position.set(bx, by, -thickness / 2 - 0.26);
+    mesh.add(head);
+  }
+
+  return mesh;
+}
+
 // 程序化生成 160/60-R17 真实超级跑车真空胎贴图 (18 组交错流线型刀锋破水主槽、胎肩副槽、胎冠引流槽与立体倒角凹凸质感)
 function createTireTexture() {
   const canvas = document.createElement('canvas');
@@ -531,7 +704,7 @@ let instancedRollers = null;
 let instancedPins = null;
 
 let scene, camera, renderer, controls;
-let assembly, iceGroup, sumpGroup, carrierAssembly, ringGearMesh, sunGear, mg1Group, mg1RotorGroup, mg2Group, mg2Pinion, sumGear, frontSprocket, wheelGroup, outShaftGroup, chainGroup, rearSprocketMesh, chainHitProxy;
+let assembly, iceGroup, sumpGroup, carrierAssembly, ringGearMesh, sunGear, mg1Group, mg1RotorGroup, mg2Group, mg2Pinion, sumGear, frontSprocket, wheelGroup, outShaftGroup, chainGroup, rearSprocketMesh, chainHitProxy, sprocketCarrier;
 let icePrimaryGear;
 const planetMeshes = [];
 let chainPathGeom = null;
@@ -1367,14 +1540,95 @@ function initSceneAndModels() {
     wheelGroup.add(spoke);
   }
 
-  const sprocketCarrierGeo = new THREE.CylinderGeometry(2.6, 2.8, 1.5, 24);
-  sprocketCarrierGeo.rotateX(Math.PI / 2);
-  const sprocketCarrier = new THREE.Mesh(sprocketCarrierGeo, materials.aluminumMachined);
-  sprocketCarrier.position.set(0, 0, 3.45);
+  // 1. 后轮毂驱动侧一体式缓冲减震室 (Cush Drive Drum)
+  // 纯正圆柱鼓体，彻底消除突兀锥台，外径与轮毂外圈无缝交接，完全契合真实机车缓冲毂
+  const cushDrumGeo = new THREE.CylinderGeometry(2.72, 2.72, 1.45, 32);
+  cushDrumGeo.rotateX(Math.PI / 2);
+  const cushDrum = new THREE.Mesh(cushDrumGeo, materials.wheelRim);
+  cushDrum.position.set(0, 0, 2.20); // Z: 1.475 ~ 2.925
+  cushDrum.castShadow = true;
+  wheelGroup.add(cushDrum);
+
+  // 缓冲室外口防尘密封凸缘唇
+  const cushLipGeo = new THREE.CylinderGeometry(2.82, 2.82, 0.10, 32);
+  cushLipGeo.rotateX(Math.PI / 2);
+  const cushLip = new THREE.Mesh(cushLipGeo, materials.wheelRim);
+  cushLip.position.set(0, 0, 2.90);
+  wheelGroup.add(cushLip);
+
+  // 5 组缓冲鼓与轮毂辐条一体化加强筋
+  const cushGussetGeo = new THREE.BoxGeometry(0.55, 1.25, 1.20);
+  for (let s = 0; s < 5; s++) {
+    const spokeAng = (s * Math.PI * 2) / 5;
+    const gusset = new THREE.Mesh(cushGussetGeo, materials.wheelRim);
+    gusset.position.set(
+      Math.cos(spokeAng) * 2.10,
+      Math.sin(spokeAng) * 2.10,
+      1.35
+    );
+    gusset.rotation.z = spokeAng - Math.PI / 2;
+    wheelGroup.add(gusset);
+  }
+
+  // 2. 链轮缓冲座总成 (Sprocket Carrier / Cush Drive Hub)
+  // 精车高强度铝合金分体总成，插入缓冲室，向前提供平整精密的链轮法兰座
+  sprocketCarrier = new THREE.Group();
+
+  // 链轮座主圆柱筒体 (彻底杜绝任何奇怪的圆台与锥面过渡，保持纯正机加工圆柱台阶)
+  const carrierBodyGeo = new THREE.CylinderGeometry(2.56, 2.56, 0.90, 32);
+  carrierBodyGeo.rotateX(Math.PI / 2);
+  const carrierBody = new THREE.Mesh(carrierBodyGeo, materials.aluminumMachined);
+  carrierBody.position.set(0, 0, 3.37); // Z: 2.92 ~ 3.82
+  carrierBody.castShadow = true;
+  sprocketCarrier.add(carrierBody);
+
+  // 链轮安装凸缘法兰盘 (精密垫撑大链盘内圈与螺栓圈)
+  const carrierFlangeGeo = new THREE.CylinderGeometry(2.76, 2.76, 0.24, 32);
+  carrierFlangeGeo.rotateX(Math.PI / 2);
+  const carrierFlange = new THREE.Mesh(carrierFlangeGeo, materials.aluminumMachined);
+  carrierFlange.position.set(0, 0, 3.94); // Z: 3.82 ~ 4.06 (前端面平齐贴合大链盘背面)
+  carrierFlange.castShadow = true;
+  sprocketCarrier.add(carrierFlange);
+
+  // 6 组一体化法兰螺栓承托凸台 (凸出增强高扭矩承载感)
+  const flangeBossGeo = new THREE.CylinderGeometry(0.40, 0.40, 0.26, 16);
+  flangeBossGeo.rotateX(Math.PI / 2);
+  for (let b = 0; b < 6; b++) {
+    const ang = (b * Math.PI * 2) / 6;
+    const bx = Math.cos(ang) * 2.22;
+    const by = Math.sin(ang) * 2.22;
+    const boss = new THREE.Mesh(flangeBossGeo, materials.aluminumMachined);
+    boss.position.set(bx, by, 3.94);
+    sprocketCarrier.add(boss);
+  }
+
+  // 链轮座中心轴承油封防尘盖
+  const bearingSealGeo = new THREE.CylinderGeometry(1.08, 1.08, 0.16, 24);
+  bearingSealGeo.rotateX(Math.PI / 2);
+  const bearingSeal = new THREE.Mesh(bearingSealGeo, materials.aluminumMachined);
+  bearingSeal.position.set(0, 0, 4.14);
+  sprocketCarrier.add(bearingSeal);
+
+  // 后轮轴左侧贯穿隔套/衬套 (Axle Collar / Spacer)
+  // 自轴承座无缝穿透大链盘中心，紧密顶接左侧摇臂内侧端面 (Z=4.80)
+  const axleSpacerGeo = new THREE.CylinderGeometry(0.68, 0.68, 0.70, 24);
+  axleSpacerGeo.rotateX(Math.PI / 2);
+  const axleSpacer = new THREE.Mesh(axleSpacerGeo, materials.steelShaft);
+  axleSpacer.position.set(0, 0, 4.47); // Z: 4.12 ~ 4.82
+  axleSpacer.castShadow = true;
+  sprocketCarrier.add(axleSpacer);
+
   wheelGroup.add(sprocketCarrier);
 
-  // 后轮 48T 链盘 (实心盘面，带4组同色系暗铬钢旋转定位铆钉 Marker)
-  rearSprocketMesh = createExternalGearMesh(Z_REAR_SPROCKET, R_REAR_SPROCKET, 0.36, materials.chainSprocket, true, 2.2, true, 0.22, 3.35, 0x475569, 4);
+  // 3. 48T 轻量化竞技大链盘 (赛车级六窗圆角轻量化镂空、6组法兰螺栓紧固、轻量化双色阶梯盘面)
+  rearSprocketMesh = createLightweightRearSprocketMesh(
+    Z_REAR_SPROCKET,
+    R_REAR_SPROCKET,
+    0.28,
+    materials.chainSprocket,
+    materials.steelShaft,
+    materials.aluminumMachined
+  );
   rearSprocketMesh.position.set(0, 0, 4.2);
   wheelGroup.add(rearSprocketMesh);
 
@@ -1578,6 +1832,9 @@ function initSceneAndModels() {
   if (rearSprocketMesh) {
     rearSprocketMesh.rotation.z = initialPhase.rearSprocket;
   }
+  if (sprocketCarrier) {
+    sprocketCarrier.rotation.z = initialPhase.rearSprocket;
+  }
 
   // 交互部件元数据（精简核心参数与传动关系）
   interactiveMeshes.push(
@@ -1593,7 +1850,8 @@ function initSceneAndModels() {
     { mesh: sumGear, title: "副轴汇总大齿轮 (81T)", desc: "81T (m=0.08)，汇聚齿圈与 MG2 动力" },
     { mesh: frontSprocket, title: "终传小链轮 (15T)", desc: "15T，与后链盘构成 3.20 终传比" },
     { mesh: chainHitProxy, title: "520 滚子链条 (120节)", desc: "标准 520 规格，传递终传动力" },
-    { mesh: rearSprocketMesh, title: "后轮终传大链盘 (48T)", desc: "48T，终传比 3.20，驱动后轮" },
+    { mesh: rearSprocketMesh, title: "后轮轻量化竞技大链盘 (48T)", desc: "48T，赛车级六窗圆角轻量化镂空减重设计，驱动后轮" },
+    { mesh: sprocketCarrier, title: "后轮链轮缓冲座 (Cush Drive)", desc: "内置橡胶阻尼缓冲结构、刚性承载法兰与轮轴衬套" },
     { mesh: rearAxle, title: "后轮穿心轴", desc: "高强度合金轴，刚性支承后轮" },
     { mesh: wheelGroup, title: "160/60-R17 后轮总成", desc: "17寸铝合金轮辋与跑车宽胎" },
     { mesh: swingarmGroup, title: "铝合金后摇臂", desc: "双臂后悬架，5°防下蹲倾角" }
