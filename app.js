@@ -187,7 +187,8 @@ function createExternalGearMesh(teeth, pitchRadius, thickness, material, isHollo
   const extrudeSettings = {
     depth: thickness,
     bevelEnabled: true,
-    bevelSegments: 2,
+    // 倒角分段 2→1：仍保留齿端倒角高光，但侧壁环数减半，齿轮三角面下降约 35%
+    bevelSegments: 1,
     steps: 1,
     bevelSize: 0.02,
     bevelThickness: 0.02
@@ -230,7 +231,7 @@ function createExternalGearMesh(teeth, pitchRadius, thickness, material, isHollo
       emissiveIntensity: 0.06 // 极微弱自发光，维持真实金属质感同时防止在背光暗影处死黑
     });
 
-    const mGeo = new THREE.CylinderGeometry(markerRadius, markerRadius, 0.10, 24);
+    const mGeo = new THREE.CylinderGeometry(markerRadius, markerRadius, 0.10, 10);
     mGeo.rotateX(Math.PI / 2);
 
     const count = Math.max(1, numMarkers || 3);
@@ -325,7 +326,8 @@ function createDualGearedRingMesh(intTeeth, intPitchRadius, extTeeth, extPitchRa
   const extrudeSettings = {
     depth: thickness,
     bevelEnabled: true,
-    bevelSegments: 2,
+    // 倒角分段 2→1：仍保留齿端倒角高光，但侧壁环数减半，齿轮三角面下降约 35%
+    bevelSegments: 1,
     steps: 1,
     bevelSize: 0.02,
     bevelThickness: 0.02
@@ -491,7 +493,7 @@ function createLightweightRearSprocketMesh(teeth, pitchRadius, thickness, sprock
   const extrudeSettings = {
     depth: thickness,
     bevelEnabled: true,
-    bevelSegments: 2,
+    bevelSegments: 1,
     steps: 1,
     bevelSize: 0.015,
     bevelThickness: 0.015
@@ -510,15 +512,15 @@ function createLightweightRearSprocketMesh(teeth, pitchRadius, thickness, sprock
   mesh.add(stepRing);
 
   // 6 组高强度链轮紧固螺栓与带凸缘防松六角螺母 (同轴刚性锁紧在链盘上)
-  const boltStudGeo = new THREE.CylinderGeometry(0.15, 0.15, 0.52, 16);
+  const boltStudGeo = new THREE.CylinderGeometry(0.15, 0.15, 0.52, 8);
   boltStudGeo.rotateX(Math.PI / 2);
-  const boltWasherGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.04, 16);
+  const boltWasherGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.04, 8);
   boltWasherGeo.rotateX(Math.PI / 2);
   const boltNutGeo = new THREE.CylinderGeometry(0.26, 0.26, 0.14, 6);
   boltNutGeo.rotateX(Math.PI / 2);
-  const boltTipGeo = new THREE.CylinderGeometry(0.14, 0.14, 0.08, 16);
+  const boltTipGeo = new THREE.CylinderGeometry(0.14, 0.14, 0.08, 8);
   boltTipGeo.rotateX(Math.PI / 2);
-  const boltHeadGeo = new THREE.CylinderGeometry(0.30, 0.30, 0.06, 16);
+  const boltHeadGeo = new THREE.CylinderGeometry(0.30, 0.30, 0.06, 8);
   boltHeadGeo.rotateX(Math.PI / 2);
 
   for (let b = 0; b < numBolts; b++) {
@@ -679,21 +681,23 @@ function getChainGeometries() {
   h2.absarc(pitch / 2, 0, pinR * 0.95, 0, Math.PI * 2, true);
   plateShape.holes.push(h1, h2);
 
+  // 链板几何被 240 个实例共享（120 外链节 + 120 内链节），是全场景三角面的最大来源。
+  // 链板仅 0.42 宽：关闭倒角（保留锐边）＋ 圆弧细分 12→8，
+  // 单件三角面下降约 75%，肉眼完全无法分辨。
   const extrudeSettings = {
     depth: 0.08,
-    bevelEnabled: true,
-    bevelSegments: 1,
-    steps: 1,
-    bevelSize: 0.012,
-    bevelThickness: 0.012
+    bevelEnabled: false,
+    curveSegments: 8,
+    steps: 1
   };
   sharedChainPlateGeo = new THREE.ExtrudeGeometry(plateShape, extrudeSettings);
   sharedChainPlateGeo.center();
 
-  sharedChainRollerGeo = new THREE.CylinderGeometry(rollerR, rollerR, innerGap * 0.96, 16);
+  // 滚子被销轴贯穿遮挡、销轴半径仅 0.11，分段数减半不影响任何可见轮廓
+  sharedChainRollerGeo = new THREE.CylinderGeometry(rollerR, rollerR, innerGap * 0.96, 10);
   sharedChainRollerGeo.rotateX(Math.PI / 2);
 
-  sharedChainPinOuterGeo = new THREE.CylinderGeometry(pinR, pinR, outerGap + 0.16, 14);
+  sharedChainPinOuterGeo = new THREE.CylinderGeometry(pinR, pinR, outerGap + 0.16, 8);
   sharedChainPinOuterGeo.rotateX(Math.PI / 2);
 }
 
@@ -706,6 +710,7 @@ let instancedPins = null;
 let scene, camera, renderer, controls;
 let assembly, iceGroup, sumpGroup, carrierAssembly, ringGearMesh, sunGear, mg1Group, mg1RotorGroup, mg2Group, mg2Pinion, sumGear, frontSprocket, wheelGroup, outShaftGroup, chainGroup, rearSprocketMesh, chainHitProxy, sprocketCarrier;
 let icePrimaryGear;
+let mainSun = null;
 const planetMeshes = [];
 let chainPathGeom = null;
 let currentKine = null;
@@ -857,7 +862,7 @@ function initSceneAndModels() {
   const ambientLight = new THREE.AmbientLight(0xffffff, 1.35);
   scene.add(ambientLight);
 
-  const mainSun = new THREE.DirectionalLight(0xfffdf5, 1.85);
+  mainSun = new THREE.DirectionalLight(0xfffdf5, 1.85);
   mainSun.position.set(25, 45, 35);
   mainSun.castShadow = true;
   mainSun.shadow.mapSize.width = 2048;
@@ -993,7 +998,7 @@ function initSceneAndModels() {
   sumpGroup.add(sumpFlange);
 
   // 3. 紧固法兰螺栓 (6颗紧凑排布)
-  const sumpBoltGeo = new THREE.CylinderGeometry(0.08, 0.08, 0.16, 12);
+  const sumpBoltGeo = new THREE.CylinderGeometry(0.08, 0.08, 0.16, 6);
   const boltCoords = [
     [-2.15, -1.82, -2.65],
     [-2.15, -1.82, 2.25],
@@ -1020,12 +1025,12 @@ function initSceneAndModels() {
   // 5. 垂直朝下且偏向左侧 (+Z 轴) 的磁性机油放油螺栓
   // - 偏向左侧 (+Z = 1.65)：完美兼顾机车支起左侧边撑倾斜 (10°~15°) 驻车时的重力最低汇油点，机油彻底排空
   // - 垂直朝下 (-Y 轴)：套筒扳手从车底开阔处垂直接入，距外移后的主齿轮端面 (Z = 4.25) 保持 >70mm 充裕横向间隙，彻底杜绝齿轮遮挡
-  const drainBossGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.10, 24);
+  const drainBossGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.10, 10);
   const drainBoss = new THREE.Mesh(drainBossGeo, materials.aluminumCase);
   drainBoss.position.set(-0.90, -2.50, 1.65);
   sumpGroup.add(drainBoss);
 
-  const washerGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.04, 16);
+  const washerGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.04, 8);
   const washer = new THREE.Mesh(washerGeo, materials.mg2Pinion); // 紫铜/青铜密封垫圈
   washer.position.set(-0.90, -2.56, 1.65);
   sumpGroup.add(washer);
@@ -1080,7 +1085,7 @@ function initSceneAndModels() {
   const upperDeckGeo = new THREE.BoxGeometry(5.02, 0.36, 6.42);
   const upperDeck = new THREE.Mesh(upperDeckGeo, materials.aluminumCase);
   upperDeck.position.y = 4.62;
-  upperDeck.castShadow = true;
+  upperDeck.castShadow = false; // 阴影只落在不接收阴影的零件上，关闭以精简阴影 Pass
   cylinderBank.add(upperDeck);
 
   // 2. 金属气缸盖密封垫片 (多层钢 MLS 密封垫，Y: 4.80 ~ 4.85 严丝合缝压实)
@@ -1106,25 +1111,25 @@ function initSceneAndModels() {
   const valveCoverBaseGeo = new THREE.BoxGeometry(4.90, 0.22, 6.30);
   const valveCoverBase = new THREE.Mesh(valveCoverBaseGeo, materials.aluminumMachined);
   valveCoverBase.position.y = 6.36;
-  valveCoverBase.castShadow = true;
+  valveCoverBase.castShadow = false; // 阴影只落在不接收阴影的零件上，关闭以精简阴影 Pass
   cylinderBank.add(valveCoverBase);
 
   // 进排气双凸轮轴一体化平滑封闭拱罩 (半径 0.62 对应回转直径约 34mm，轴心沉于 Y=6.38，拱顶最高 7.00，紧致封闭、无任何裸露裂缝)
-  const camLobeGeo = new THREE.CylinderGeometry(0.62, 0.62, 6.26, 32);
+  const camLobeGeo = new THREE.CylinderGeometry(0.62, 0.62, 6.26, 16);
   camLobeGeo.rotateX(Math.PI / 2);
 
   const camLobeF = new THREE.Mesh(camLobeGeo, materials.aluminumMachined);
   camLobeF.position.set(-1.18, 6.38, 0); // 排气侧一体拱罩
-  camLobeF.castShadow = true;
+  camLobeF.castShadow = false; // 阴影只落在不接收阴影的零件上，关闭以精简阴影 Pass
   cylinderBank.add(camLobeF);
 
   const camLobeR = new THREE.Mesh(camLobeGeo, materials.aluminumMachined);
   camLobeR.position.set(1.18, 6.38, 0);  // 进气侧一体拱罩
-  camLobeR.castShadow = true;
+  camLobeR.castShadow = false; // 阴影只落在不接收阴影的零件上，关闭以精简阴影 Pass
   cylinderBank.add(camLobeR);
 
   // 紧凑型点火线圈盖帽与火花塞井 (齐平嵌于双凸轮轴拱顶之间的中心微凹槽内 Y=6.55)
-  const coilCapGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.18, 16);
+  const coilCapGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.18, 8);
   zBores.forEach((zb) => {
     const coilCap = new THREE.Mesh(coilCapGeo, materials.steelShaft);
     coilCap.position.set(0, 6.55, zb);
@@ -1132,7 +1137,7 @@ function initSceneAndModels() {
   });
 
   // 气门室罩盖周边紧固法兰螺栓 (6 颗精细螺栓沿周边均匀锁紧，体现严密机械闭合感)
-  const coverBoltGeo = new THREE.CylinderGeometry(0.12, 0.12, 0.16, 12);
+  const coverBoltGeo = new THREE.CylinderGeometry(0.12, 0.12, 0.16, 6);
   const boltPositions = [
     [-1.85, 6.45, -2.55],
     [-1.85, 6.45, 2.55],
@@ -1155,7 +1160,7 @@ function initSceneAndModels() {
   crankSnout.position.set(0, 0, 2.4);
   iceGroup.add(crankSnout);
 
-  const crankShaftGeo = new THREE.CylinderGeometry(0.62, 0.62, 2.6, 24);
+  const crankShaftGeo = new THREE.CylinderGeometry(0.62, 0.62, 2.6, 14);
   crankShaftGeo.rotateX(Math.PI / 2);
   const crankShaft = new THREE.Mesh(crankShaftGeo, materials.steelShaft);
   crankShaft.position.set(0, 0, 3.35);
@@ -1191,7 +1196,7 @@ function initSceneAndModels() {
 
   // MG1 / 太阳轮贯通轴：贯穿行星架中心轴孔，由齿轮轴孔内的套接轴承支承，左端伸出输入大齿轮端面；
   // 右端同样穿出电机壳体后端面 0.5，用以接入变速箱壳体支承轴承（轴承本体无需绘制）
-  const mg1ShaftGeo = new THREE.CylinderGeometry(0.52, 0.52, 9.15, 24); // 组内 Z: -2.725 ~ 6.425 (世界 Z: -3.725 ~ 5.425)
+  const mg1ShaftGeo = new THREE.CylinderGeometry(0.52, 0.52, 9.15, 14); // 组内 Z: -2.725 ~ 6.425 (世界 Z: -3.725 ~ 5.425)
   mg1ShaftGeo.rotateX(Math.PI / 2);
   const mg1Shaft = new THREE.Mesh(mg1ShaftGeo, materials.steelShaft);
   mg1Shaft.position.set(0, 0, 1.85);
@@ -1282,11 +1287,11 @@ function initSceneAndModels() {
   innerFlange.position.set(0, 0, -0.55);
   carrierSpiderGroup.add(innerFlange);
 
-  const pinGeo = new THREE.CylinderGeometry(0.20, 0.20, 1.36, 24);
+  const pinGeo = new THREE.CylinderGeometry(0.20, 0.20, 1.36, 10);
   pinGeo.rotateX(Math.PI / 2);
 
   // 销轴端盖/轴承限位凸缘几何体 (凸显于挡板外表面)
-  const pinCapGeo = new THREE.CylinderGeometry(0.27, 0.27, 0.06, 24);
+  const pinCapGeo = new THREE.CylinderGeometry(0.27, 0.27, 0.06, 10);
   pinCapGeo.rotateX(Math.PI / 2);
 
   // 行星齿轮共享几何体 (单例化避免重复执行 3 次高开销 Extrude 剖分)
@@ -1327,7 +1332,7 @@ function initSceneAndModels() {
   // 行星架刚性连接三柱：精确位于 3 个行星销轴所在位置 (R=1.62, 0°/120°/240°)，
   // 柱径 R=0.35 明显大于销轴 R=0.20，可旋入紧固并将输入大齿轮刚性联结至双挡板
   // 轴向跨度适配 Z_PRIMARY_GEAR = 4.25：柱长 0.95，中心 Z = 3.42，横跨外侧挡板 (前端面 Z=3.02) 至输入大齿轮背面 (Z=3.825)
-  const sharedStrutGeo = new THREE.CylinderGeometry(0.35, 0.35, 0.95, 24);
+  const sharedStrutGeo = new THREE.CylinderGeometry(0.35, 0.35, 0.95, 12);
   sharedStrutGeo.rotateX(Math.PI / 2);
   for (let i = 0; i < 3; i++) {
     const strutAngle = (i * Math.PI * 2) / 3;
@@ -1335,7 +1340,7 @@ function initSceneAndModels() {
     const sy = Math.sin(strutAngle) * planetCenterDist;
     const strut = new THREE.Mesh(sharedStrutGeo, materials.carrier);
     strut.position.set(sx, sy, 3.42);
-    strut.castShadow = true;
+    strut.castShadow = false; // 阴影只落在不接收阴影的零件上，关闭以精简阴影 Pass
     carrierAssembly.add(strut);
   }
 
@@ -1369,7 +1374,7 @@ function initSceneAndModels() {
 
   // MG2 贯通轴：左端穿出壳体并经小齿轮驱动副轴；右端同样穿出电机壳体后端面 0.5，
   // 用以接入变速箱壳体支承轴承（轴承本体无需绘制）
-  const mg2ShaftGeo = new THREE.CylinderGeometry(0.52, 0.52, 6.5, 24); // 组内 Z: -3.70 ~ 2.80
+  const mg2ShaftGeo = new THREE.CylinderGeometry(0.52, 0.52, 6.5, 14); // 组内 Z: -3.70 ~ 2.80
   mg2ShaftGeo.rotateX(Math.PI / 2);
   const mg2Shaft = new THREE.Mesh(mg2ShaftGeo, materials.steelShaft);
   mg2Shaft.position.set(0, 0, -0.45);
@@ -1390,14 +1395,14 @@ function initSceneAndModels() {
   sumGear.position.set(0, 0, 2.4);
   outShaftGroup.add(sumGear);
 
-  const sumFlangeGeo = new THREE.CylinderGeometry(1.4, 1.6, 0.4, 32);
+  const sumFlangeGeo = new THREE.CylinderGeometry(1.4, 1.6, 0.4, 24);
   sumFlangeGeo.rotateX(Math.PI / 2);
   const sumFlange = new THREE.Mesh(sumFlangeGeo, materials.steelShaft);
   sumFlange.position.set(0, 0, 2.85);
   outShaftGroup.add(sumFlange);
 
   // 2. 贯穿阶梯传动实心轴
-  const sumShaftRodGeo = new THREE.CylinderGeometry(0.72, 0.72, 2.1, 24);
+  const sumShaftRodGeo = new THREE.CylinderGeometry(0.72, 0.72, 2.1, 14);
   sumShaftRodGeo.rotateX(Math.PI / 2);
   const sumShaftRod = new THREE.Mesh(sumShaftRodGeo, materials.steelShaft);
   sumShaftRod.position.set(0, 0, 3.45);
@@ -1587,11 +1592,11 @@ function initSceneAndModels() {
   carrierFlangeGeo.rotateX(Math.PI / 2);
   const carrierFlange = new THREE.Mesh(carrierFlangeGeo, materials.aluminumMachined);
   carrierFlange.position.set(0, 0, 3.94); // Z: 3.82 ~ 4.06 (前端面平齐贴合大链盘背面)
-  carrierFlange.castShadow = true;
+  carrierFlange.castShadow = false; // 阴影只落在不接收阴影的零件上，关闭以精简阴影 Pass
   sprocketCarrier.add(carrierFlange);
 
   // 6 组一体化法兰螺栓承托凸台 (凸出增强高扭矩承载感)
-  const flangeBossGeo = new THREE.CylinderGeometry(0.40, 0.40, 0.26, 16);
+  const flangeBossGeo = new THREE.CylinderGeometry(0.40, 0.40, 0.26, 8);
   flangeBossGeo.rotateX(Math.PI / 2);
   for (let b = 0; b < 6; b++) {
     const ang = (b * Math.PI * 2) / 6;
@@ -1603,7 +1608,7 @@ function initSceneAndModels() {
   }
 
   // 链轮座中心轴承油封防尘盖
-  const bearingSealGeo = new THREE.CylinderGeometry(1.08, 1.08, 0.16, 24);
+  const bearingSealGeo = new THREE.CylinderGeometry(1.08, 1.08, 0.16, 16);
   bearingSealGeo.rotateX(Math.PI / 2);
   const bearingSeal = new THREE.Mesh(bearingSealGeo, materials.aluminumMachined);
   bearingSeal.position.set(0, 0, 4.14);
@@ -1611,11 +1616,11 @@ function initSceneAndModels() {
 
   // 后轮轴左侧贯穿隔套/衬套 (Axle Collar / Spacer)
   // 自轴承座无缝穿透大链盘中心，紧密顶接左侧摇臂内侧端面 (Z=4.80)
-  const axleSpacerGeo = new THREE.CylinderGeometry(0.68, 0.68, 0.70, 24);
+  const axleSpacerGeo = new THREE.CylinderGeometry(0.68, 0.68, 0.70, 14);
   axleSpacerGeo.rotateX(Math.PI / 2);
   const axleSpacer = new THREE.Mesh(axleSpacerGeo, materials.steelShaft);
   axleSpacer.position.set(0, 0, 4.47); // Z: 4.12 ~ 4.82
-  axleSpacer.castShadow = true;
+  axleSpacer.castShadow = false; // 阴影只落在不接收阴影的零件上，关闭以精简阴影 Pass
   sprocketCarrier.add(axleSpacer);
 
   wheelGroup.add(sprocketCarrier);
@@ -1649,11 +1654,11 @@ function initSceneAndModels() {
   discFlangeGeo.rotateX(Math.PI / 2);
   const discFlange = new THREE.Mesh(discFlangeGeo, materials.aluminumMachined);
   discFlange.position.set(0, 0, -3.27); // Z: -3.35 ~ -3.19，紧贴并微压入碟盘内侧面(-3.29)
-  discFlange.castShadow = true;
+  discFlange.castShadow = false; // 阴影只落在不接收阴影的零件上，关闭以精简阴影 Pass
   wheelGroup.add(discFlange);
 
   // 6 组法兰螺栓：贯穿法兰盘与碟盘内圈，头部凸出于碟盘外端面(-3.51)，形成可见的紧固连接
-  const discBoltGeo = new THREE.CylinderGeometry(0.19, 0.19, 0.44, 16);
+  const discBoltGeo = new THREE.CylinderGeometry(0.19, 0.19, 0.44, 8);
   discBoltGeo.rotateX(Math.PI / 2);
   const discBoltHeadGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.07, 6);
   discBoltHeadGeo.rotateX(Math.PI / 2);
@@ -1702,7 +1707,7 @@ function initSceneAndModels() {
   rightArm.rotation.z = swingarmAngle;
   swingarmGroup.add(rightArm);
 
-  const pivotGeo = new THREE.CylinderGeometry(0.85, 0.85, armZ * 2 + 1.0, 24);
+  const pivotGeo = new THREE.CylinderGeometry(0.85, 0.85, armZ * 2 + 1.0, 16);
   pivotGeo.rotateX(Math.PI / 2);
   const pivot = new THREE.Mesh(pivotGeo, armMat);
   pivot.position.set(pivotX, pivotY, 0.0);
@@ -1717,7 +1722,7 @@ function initSceneAndModels() {
   swingarmGroup.add(brace);
 
   // 后轮固定穿心轴与左右锁紧螺母 (刚性支承于摇臂平叉，车轮在其上旋转)
-  const rearAxleGeo = new THREE.CylinderGeometry(0.55, 0.55, 12.8, 24);
+  const rearAxleGeo = new THREE.CylinderGeometry(0.55, 0.55, 12.8, 14);
   rearAxleGeo.rotateX(Math.PI / 2);
   const rearAxle = new THREE.Mesh(rearAxleGeo, materials.steelShaft);
   rearAxle.position.set(POS_REAR_WHEEL_X, POS_REAR_WHEEL_Y, 0);
@@ -1880,6 +1885,8 @@ function initSceneAndModels() {
 
   setupInteractions();
   window.addEventListener('resize', onWindowResize, false);
+
+  initPerformanceGovernor();
   animate();
 }
 
@@ -2205,15 +2212,359 @@ function onWindowResize() {
   updateResponsiveScale();
 
   if (renderer) {
+    // 保持当前性能档位的分辨率缩放系数，避免 resize 把降档效果冲掉
+    renderer.setPixelRatio(getBasePixelRatio() * perf.resScale);
     renderer.setSize(w, h);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    perf.forceRender = true;
+
+    // 视口尺寸改变了像素填充量，此前"某档位带不动"的结论不再成立。
+    // 清空限制重新评估（档位本身保持不变，不会跳变）。
+    perf.autoMinTier = 0;
+    perf.downgradeLocked = false;
+    perf.badWindows = 0;
+    perf.goodWindows = 0;
+    perf.cooldownUntil = performance.now() + 1500;
   }
+}
+
+/* ==========================================================================
+ * 自适应性能调节器 (Adaptive Performance Governor)
+ * 思路：本场景瓶颈是「填充率 + 阴影 Pass」，而非三角面数（全场景仅约 77 个
+ * Mesh、链条已走 InstancedMesh）。因此只动态缩放渲染分辨率、阴影贴图精度与
+ * 阴影刷新频率，几何/材质/光照全部保持不变 —— 画质损失最小、帧率收益最大。
+ * ========================================================================== */
+
+const QUALITY_TIERS = [
+  // 档位 0：满画质（原始设定）
+  { label: '高画质', resScale: 1.00, shadowSize: 2048, shadowInterval: 1, softShadow: true, fpsCap: 0 },
+  // 档位 1：分辨率轻微下调（肉眼几乎无差别），阴影隔帧刷新 + 半精度
+  { label: '均衡', resScale: 0.85, shadowSize: 1024, shadowInterval: 2, softShadow: true, fpsCap: 0 },
+  // 档位 2：分辨率明显下调（仍保留 MSAA，边缘可接受），关闭毛玻璃实时模糊
+  { label: '流畅', resScale: 0.72, shadowSize: 1024, shadowInterval: 3, softShadow: false, fpsCap: 60 },
+  // 档位 3：最低负载，仅在确证降档有效时才会到达
+  { label: '极简', resScale: 0.60, shadowSize: 512, shadowInterval: 4, softShadow: false, fpsCap: 60 }
+];
+
+const perf = {
+  tier: 0,
+  locked: false,        // 由 URL ?q= 手动锁定
+  resScale: 1,
+  fpsCap: 0,
+  shadowInterval: 1,
+  frameId: 0,
+  fps: 60,
+  windowStart: 0,
+  framesInWindow: 0,
+  windowDirty: false,  // 本采样窗口内出现过主动跳帧
+  badWindows: 0,
+  goodWindows: 0,
+  cooldownUntil: 0,
+  lastRenderTs: 0,
+  paused: false,
+  forceRender: false,
+  controlsDirtyUntil: 0,
+  verifyPending: false,
+  verifyBaseline: 0,
+  downgradeLocked: false,
+  autoMinTier: 0        // 已被证实"带不动"的最高画质档位，自动升档不得越界
+};
+
+function getViewportSize() {
+  const container = document.getElementById('canvas-container');
+  return {
+    w: container ? (container.clientWidth || window.innerWidth) : window.innerWidth,
+    h: container ? (container.clientHeight || window.innerHeight) : window.innerHeight
+  };
+}
+
+function getBasePixelRatio() {
+  return Math.min(window.devicePixelRatio || 1, 2);
+}
+
+function applyResolution() {
+  if (!renderer) return;
+  const size = getViewportSize();
+  renderer.setPixelRatio(getBasePixelRatio() * perf.resScale);
+  renderer.setSize(size.w, size.h);
+}
+
+function refreshShadowMaterials() {
+  if (!scene) return;
+  scene.traverse(obj => {
+    if (!obj.material) return;
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    mats.forEach(m => { m.needsUpdate = true; });
+  });
+}
+
+function applyTier(tier) {
+  tier = Math.max(0, Math.min(QUALITY_TIERS.length - 1, tier));
+  const t = QUALITY_TIERS[tier];
+  perf.tier = tier;
+  perf.resScale = t.resScale;
+  perf.fpsCap = t.fpsCap;
+  perf.shadowInterval = t.shadowInterval;
+  perf.forceRender = true;
+
+  applyResolution();
+
+  if (renderer && mainSun) {
+    if (mainSun.shadow.mapSize.width !== t.shadowSize) {
+      if (mainSun.shadow.map) {
+        mainSun.shadow.map.dispose();
+        mainSun.shadow.map = null;
+      }
+      mainSun.shadow.mapSize.width = t.shadowSize;
+      mainSun.shadow.mapSize.height = t.shadowSize;
+    }
+    const wantType = t.softShadow ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+    const typeChanged = renderer.shadowMap.type !== wantType;
+    renderer.shadowMap.type = wantType;
+    renderer.shadowMap.needsUpdate = true;
+    // 阴影过滤类型参与着色器编译，切换后必须重编译材质，否则沿用旧阴影采样代码
+    if (typeChanged) refreshShadowMaterials();
+  }
+
+  // 低档位关闭毛玻璃背景模糊（叠在逐帧重绘的画布上，合成开销极高）
+  if (document.body) {
+    document.body.classList.toggle('perf-lite', tier >= 2);
+  }
+}
+
+function detectGpuName() {
+  try {
+    const probe = document.createElement('canvas');
+    const gl = probe.getContext('webgl') || probe.getContext('experimental-webgl');
+    if (!gl) return '';
+    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+    const name = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : '';
+    const lose = gl.getExtension('WEBGL_lose_context');
+    if (lose) lose.loseContext();
+    return String(name || '');
+  } catch (e) {
+    return '';
+  }
+}
+
+function detectInitialTier() {
+  const gpu = detectGpuName();
+  const cores = navigator.hardwareConcurrency || 4;
+  const mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+  let score = 0;
+  if (cores <= 4) score += 1;
+  if (cores <= 2) score += 1;
+  if (mobile) score += 1;
+  if (/Intel|UHD|HD Graphics|Iris|Mali|Adreno|PowerVR|SwiftShader|llvmpipe|Software|Basic Render/i.test(gpu)) score += 1;
+  if (score >= 3) return 2;
+  if (score >= 1) return 1;
+  return 0;
+}
+
+function initPerformanceGovernor() {
+  const param = new URLSearchParams(window.location.search).get('q');
+  let start = detectInitialTier();
+  if (param !== null) {
+    const idx = parseInt(param, 10);
+    if (!isNaN(idx) && idx >= 0 && idx < QUALITY_TIERS.length) {
+      start = idx;
+      perf.locked = true;
+    }
+  }
+  applyTier(start);
+
+  // 阴影改为按需更新：静止时彻底跳过 Shadow Pass，旋转时按档位隔帧刷新
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
+
+  // 交互（拖拽/滚轮/视角动画）期间强制逐帧渲染，避免"静止判定"吃掉交互
+  if (controls) {
+    controls.addEventListener('change', () => {
+      perf.controlsDirtyUntil = performance.now() + 400;
+    });
+  }
+
+  const now = performance.now();
+  perf.windowStart = now;
+  perf.cooldownUntil = now + 2000; // 跳过首帧着色器编译/纹理上传造成的假性掉帧
+
+  document.addEventListener('visibilitychange', () => {
+    perf.paused = document.hidden;
+    if (!perf.paused) {
+      clock.getDelta(); // 丢弃暂停期间累积的时间，避免恢复瞬间跳帧
+      perf.windowStart = performance.now();
+      perf.framesInWindow = 0;
+      perf.windowDirty = false;
+      perf.badWindows = 0;
+      perf.goodWindows = 0;
+      perf.forceRender = true;
+    }
+  });
+
+  // 调试/手动干预入口：控制台执行 MotoPerf.setTier(2) 可锁定指定档位，
+  // 加 ?q=0|1|2|3 可在链接里直接锁定；不传参数则恢复自动调节。
+  window.MotoPerf = {
+    perf,
+    tiers: QUALITY_TIERS,
+    setTier(tier) {
+      applyTier(tier);
+      perf.locked = true;
+      return QUALITY_TIERS[perf.tier];
+    },
+    auto() { perf.locked = false; },
+    // 渲染统计快照（含阴影 Pass）：用于评估 draw call / 三角面 / 显存占用
+    info() {
+      if (!renderer) return null;
+      return {
+        calls: renderer.info.render.calls,
+        triangles: renderer.info.render.triangles,
+        programs: renderer.info.programs ? renderer.info.programs.length : 0,
+        geometries: renderer.info.memory.geometries,
+        textures: renderer.info.memory.textures,
+        fps: Math.round(perf.fps),
+        tier: perf.tier,
+        pixelRatio: renderer.getPixelRatio()
+      };
+    },
+    // 静态几何合并收益评估：统计真实 mesh 数、投影体数、三角面数，
+    // 以及按「父级刚性组 × 材质」归并后的理论 draw call 下限
+    mergeStats() {
+      if (!scene) return null;
+      const buckets = new Set();
+      let meshes = 0, casters = 0, triangles = 0;
+      scene.traverse(o => {
+        if (!o.isMesh && !o.isInstancedMesh) return;
+        meshes++;
+        if (o.castShadow) casters++;
+        const g = o.geometry;
+        if (g && g.attributes && g.attributes.position) {
+          const verts = g.index ? g.index.count : g.attributes.position.count;
+          triangles += (verts / 3) * (o.isInstancedMesh ? o.count : 1);
+        }
+        if (o.isInstancedMesh) return; // InstancedMesh 已是合批，计数但不参与归并
+        buckets.add((o.parent ? o.parent.uuid : 'root') + '|' + (o.material ? o.material.uuid : 'none'));
+      });
+      return {
+        meshes,
+        shadowCasters: casters,
+        triangles: Math.round(triangles),
+        drawCallsAfterGroupMerge: buckets.size,
+        currentDrawCalls: renderer ? renderer.info.render.calls : 0
+      };
+    }
+  };
+}
+
+// 主动跳帧（后台暂停 / 画面静止）会让采样窗口的分母混入"本就不需要渲染"的时间，
+// 直接算 fps 会得到接近 0 的假值并误触发降档，因此把整个窗口作废。
+function markFrameSkipped() {
+  perf.windowDirty = true;
+}
+
+function perfSampleFrame(now) {
+  perf.framesInWindow++;
+  const elapsed = now - perf.windowStart;
+  if (elapsed < 1000) return;
+
+  const fps = (perf.framesInWindow * 1000) / elapsed;
+  perf.framesInWindow = 0;
+  perf.windowStart = now;
+
+  // 窗口内出现过主动跳帧：fps 无统计意义，整窗丢弃，连击计数一并清零
+  if (perf.windowDirty) {
+    perf.windowDirty = false;
+    perf.badWindows = 0;
+    perf.goodWindows = 0;
+    return;
+  }
+  perf.fps = fps;
+
+  if (perf.locked) return;
+
+  if (now < perf.cooldownUntil) {
+    perf.badWindows = 0;
+    perf.goodWindows = 0;
+    return;
+  }
+
+  if (perf.verifyPending) {
+    if (fps < perf.verifyBaseline + 2) {
+      // 降档后帧率无实质提升：瓶颈不在可调参数上，停止继续降档
+      perf.downgradeLocked = true;
+    } else {
+      // 降档确实有效：把更高质量的档位永久标记为"带不动"，
+      // 否则升档回去必然再掉帧，造成升↔降反复抖动（每次还伴随材质重编译卡顿）
+      perf.autoMinTier = perf.tier;
+    }
+    perf.verifyPending = false;
+  }
+
+  // 60Hz 屏上跑不满 55 就已经能感觉到不流畅，故降档阈值取 55 而非 45
+  if (fps < 55) { perf.badWindows++; perf.goodWindows = 0; }
+  else if (fps > 58) { perf.goodWindows++; perf.badWindows = 0; }
+  else { perf.badWindows = 0; perf.goodWindows = 0; }
+
+  if (perf.badWindows >= 2 && perf.tier < QUALITY_TIERS.length - 1 && !perf.downgradeLocked) {
+    perf.verifyPending = true;
+    perf.verifyBaseline = fps;
+    applyTier(perf.tier + 1);
+    perf.badWindows = 0;
+    perf.cooldownUntil = now + 1500;
+  } else if (perf.goodWindows >= 6 && perf.tier > perf.autoMinTier) {
+    applyTier(perf.tier - 1);
+    perf.goodWindows = 0;
+    perf.cooldownUntil = now + 2500;
+  }
+}
+
+// 完全静止（无转动、无爆炸动画、无交互、相机未变化）时跳过渲染，CPU/GPU 归零
+let _lastCamPos = new THREE.Vector3();
+let _lastCamTarget = new THREE.Vector3();
+let _lastCamZoom = -1;
+
+function isSceneStatic(now) {
+  if (perf.forceRender) { perf.forceRender = false; return false; }
+  if (raycastPending) return false;
+  if (now < perf.controlsDirtyUntil) return false;
+  if (Math.abs((isExploded ? 1 : 0) - explodeFactor) > 1e-4) return false;
+
+  const k = currentKine;
+  if (k && (Math.abs(k.wheelRpm) > 0.01 || Math.abs(k.sumShaftRpm) > 0.01 ||
+    Math.abs(k.mg2Rpm) > 0.01 || Math.abs(k.ringRpm) > 0.01 ||
+    Math.abs(k.carrierRpm) > 0.01 || Math.abs(k.mg1Rpm) > 0.01)) return false;
+
+  if (!camera || !controls) return false;
+  if (camera.position.distanceToSquared(_lastCamPos) > 1e-8) return false;
+  if (controls.target.distanceToSquared(_lastCamTarget) > 1e-8) return false;
+  if (Math.abs(camera.zoom - _lastCamZoom) > 1e-6) return false;
+  return true;
+}
+
+function markRenderedFrame() {
+  if (!camera || !controls) return;
+  _lastCamPos.copy(camera.position);
+  _lastCamTarget.copy(controls.target);
+  _lastCamZoom = camera.zoom;
 }
 
 let clock = new THREE.Clock();
 
 function animate() {
   requestAnimationFrame(animate);
+
+  const now = performance.now();
+
+  // 页面切到后台：彻底停止渲染与物理步进
+  if (perf.paused) { clock.getDelta(); markFrameSkipped(); return; }
+
+  // 档位帧率上限（仅对 >60Hz 高刷屏生效，低刷屏不受影响）
+  if (perf.fpsCap > 0 && now - perf.lastRenderTs < (1000 / perf.fpsCap) - 2) return;
+
+  // 静止画面跳过整帧渲染
+  if (isSceneStatic(now)) { clock.getDelta(); markFrameSkipped(); return; }
+
+  perf.lastRenderTs = now;
+  perf.frameId++;
+  perfSampleFrame(now);
 
   const dt = Math.min(clock.getDelta(), 0.1);
   if (!currentKine) {
@@ -2294,7 +2645,16 @@ function animate() {
   });
 
   if (controls) controls.update();
+
+  // 阴影按需刷新：档位越高刷新越稀疏（旋转件阴影变化缓慢，肉眼几乎无感）
+  if (renderer && renderer.shadowMap.enabled) {
+    if (perf.shadowInterval <= 1 || perf.frameId % perf.shadowInterval === 0) {
+      renderer.shadowMap.needsUpdate = true;
+    }
+  }
+
   if (renderer && scene && camera) renderer.render(scene, camera);
+  markRenderedFrame();
 }
 
 function ensureDependencies(callback) {
