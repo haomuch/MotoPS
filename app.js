@@ -4,7 +4,6 @@ const M_GEAR = 0.095;
 const M_SUM_GEAR = 0.08;
 // 行星排内部专用高紧凑模数 m_int = 0.078 (实车等效模数约 2.15mm，保证齿圈拥有坚固的径向环壁厚度与高重合度)
 const M_PLANET_INT = 0.078;
-const C_WHEEL = 1.916; // 160/60-R17 周长 (米)
 
 // 齿数定义
 const Z_ICE = 48;         // 曲轴主动齿轮 48T
@@ -46,6 +45,13 @@ const CHAIN_PITCH = (Math.PI * 2 * R_FRONT_SPROCKET) / Z_FRONT_SPROCKET; // 节�
 const NUM_CHAIN_LINKS = 120; // 标准整节数 (120 节)
 const CHAIN_TARGET_LEN = NUM_CHAIN_LINKS * CHAIN_PITCH; // 链条理论闭环总长
 
+// 场景单位 → 毫米换算基准：以标准 520 滚子链节距 15.875mm 锚定 (CHAIN_PITCH ≈ 0.57596 场景单位)
+const UNIT_MM = 15.875 / CHAIN_PITCH; // ≈ 27.56 mm / 场景单位
+// 160/60-R17 轮胎滚动周长：由胎冠外半径 11.30 场景单位 (与后轮 LatheGeometry 剖面最高点严格一致)
+// 解析求得，保证「滑块车速 ↔ 后轮视觉转速」与 3D 胎径严格自洽
+// (旧值 1.916m 对应外径仅约 610mm，与模型实际外径 624mm 矛盾，视觉轮速偏快约 2.3%)
+const C_WHEEL = 2 * Math.PI * 11.30 * UNIT_MM / 1000; // ≈ 1.957 m
+
 // 解析求解使双轮公切线与包络总长严格等于 NUM_CHAIN_LINKS * CHAIN_PITCH 的中心距 (真车后轮链条张紧点)
 function solveExactChainCenterDistance(r1, r2, targetLen) {
   let low = 15, high = 40;
@@ -59,6 +65,16 @@ function solveExactChainCenterDistance(r1, r2, targetLen) {
     if (len < targetLen) low = mid; else high = mid;
   }
   return (low + high) / 2;
+}
+
+// 几何中心距分解的开方保护：调整上方几何常量若致使被开方数为负，
+// 夹紧到 0 并告警，避免静默产出 NaN 导致整个总成从场景中消失
+function safeSqrt(value, context) {
+  if (value < 0) {
+    console.warn(`[MotoPS] 几何常量矛盾: ${context} 被开方数为负 (${value.toFixed(4)})，已夹紧至 0`);
+    return 0;
+  }
+  return Math.sqrt(value);
 }
 
 // 发动机气缸前倾角 (25°，双缸 DOHC 跑车典型前倾布局)
@@ -80,14 +96,13 @@ const POS_PSD_Y = 2.75;
 // 齿圈外齿 (60T) 与 副轴汇总大齿轮 (81T) 啮合中心距严格闭环
 const DIST_SUM = R_RING_EXT + R_SUM; // 2.40 + 3.24 = 5.64
 const DY_SUM = POS_SUM_Y - POS_PSD_Y;
-const DX_SUM = Math.sqrt(DIST_SUM * DIST_SUM - DY_SUM * DY_SUM);
+const DX_SUM = safeSqrt(DIST_SUM * DIST_SUM - DY_SUM * DY_SUM, 'DX_SUM');
 // 副轴为 X=0 原点，MG1 轴 / 行星排位于副轴前方 (-X 方向)
 const POS_PSD_X = POS_SUM_X - DX_SUM;
 
 // 2. 发动机曲轴与行星架输入齿轮啮合位置略微向前调整，
 // 使得两者啮合点与 MG1 轴的连线方向与发动机气缸中心纵向直线平行 (同向倾角 25°，方向角 115°)
 const DIST_ICE = R_ICE + R_CARRIER_IN; // 2.28 + 3.28 = 5.56
-const ANG_ICE_DEFAULT = Math.PI / 2 + ICE_TILT;
 const POS_ICE_X = POS_PSD_X - Math.sin(ICE_TILT) * DIST_ICE;
 const POS_ICE_Y = POS_PSD_Y + Math.cos(ICE_TILT) * DIST_ICE;
 
@@ -95,13 +110,13 @@ const POS_ICE_Y = POS_PSD_Y + Math.cos(ICE_TILT) * DIST_ICE;
 // 略微向前调整 MG2 布局：合理收紧 MG1 与 MG2 电机间隙，同时与发动机曲轴箱保持充裕安全净空 (>24mm)
 const DIST_MG2 = R_MG2 + R_SUM; // 1.08 + 3.24 = 4.32
 const DX_MG2_REL = -1.25; // 向前偏置收紧两电机间距
-const DY_MG2_REL = Math.sqrt(DIST_MG2 * DIST_MG2 - DX_MG2_REL * DX_MG2_REL);
+const DY_MG2_REL = safeSqrt(DIST_MG2 * DIST_MG2 - DX_MG2_REL * DX_MG2_REL, 'DY_MG2_REL');
 const POS_MG2_X = POS_SUM_X + DX_MG2_REL;
 const POS_MG2_Y = POS_SUM_Y + DY_MG2_REL;
 
 // 后轮轴位置（严格根据 120 节链条张紧计算自动对齐，保证总周长等于 120 * CHAIN_PITCH）
 const DY_CHAIN = POS_REAR_WHEEL_Y - POS_SUM_Y;
-const POS_REAR_WHEEL_X = POS_SUM_X + Math.sqrt(DIST_CHAIN_EXACT * DIST_CHAIN_EXACT - DY_CHAIN * DY_CHAIN);
+const POS_REAR_WHEEL_X = POS_SUM_X + safeSqrt(DIST_CHAIN_EXACT * DIST_CHAIN_EXACT - DY_CHAIN * DY_CHAIN, 'POS_REAR_WHEEL_X');
 
 // 运行动态变量 (默认设定为 100km/h 巡航与 4000rpm 发动机工况)
 let currentSpeed = 100; // km/h
@@ -255,7 +270,7 @@ function createExternalGearMesh(teeth, pitchRadius, thickness, material, isHollo
   return mesh;
 }
 
-// 制作内外双齿齿圈：外有 60 个外齿(m=0.10)，内有 54 个内齿(m=0.09)，环壁兼具紧凑轻量与高抗扭刚度
+// 制作内外双齿齿圈：外有 60 个外齿(m_sum=0.08)，内有 48 个内齿(m_int=0.078)，环壁兼具紧凑轻量与高抗扭刚度
 function createDualGearedRingMesh(intTeeth, intPitchRadius, extTeeth, extPitchRadius, thickness, material, addendumCoef = 1.0) {
   const shape = new THREE.Shape();
   const mExt = (2 * extPitchRadius) / extTeeth;
@@ -778,6 +793,19 @@ function computeChainGeometry() {
   };
 }
 
+// 链条链节中心与小链轮齿槽的咬合相位偏移量 (弧长制)。
+// 初始相位对齐 (initSceneAndModels) 与逐帧更新 (updateChainLinks) 共用同一解析式，
+// 避免两处公式各自演化后漂移，导致链条与链轮齿槽错位。
+// 原理：链节由前后相距 pitch 的两滚子组成，要使双滚子落入相邻齿槽弧底 (0.84*step)，
+// 链节中心在小链轮上必须精准对齐齿顶中心 (0.34*stepFront)。
+function computeChainPhaseAlignOffset(g) {
+  const stepFront = (Math.PI * 2) / Z_FRONT_SPROCKET;
+  const actualAtS0 = g.aTop - g.topLen / R_FRONT_SPROCKET - initialPhase.sumShaft;
+  let angleDiff = (0.34 * stepFront - actualAtS0) % stepFront;
+  if (angleDiff < 0) angleDiff += stepFront;
+  return angleDiff * R_FRONT_SPROCKET;
+}
+
 // 创建轻量化链条射线碰撞代理网格 (仅约 380 个低阶三角面，替代遍历 120 组链节、数百个复杂 Extrude 网格)
 function createChainHitProxy(g) {
   const points = [];
@@ -854,6 +882,9 @@ function initSceneAndModels() {
   // 视口观察焦点偏向动力核心机构 (X=8.5，让发动机、行星排与电驱动中枢处于视觉核心，整车适度右偏)
   controls.target.set(8.5, 4.2, 0);
   controls.maxPolarAngle = Math.PI / 2 + 0.08;
+  // 限制滚轮放大下限：r128 OrbitControls 默认 minZoom=0 允许无限放大，
+  // 过度缩放进机身内部后完全丧失观察意义（且会放大锯齿与阴影瑕疵）
+  controls.minZoom = 0.25;
 
   // 根据视口屏幕宽度自动计算并应用最佳等比缩放
   updateResponsiveScale();
@@ -1346,7 +1377,7 @@ function initSceneAndModels() {
 
   assembly.add(carrierAssembly);
 
-  // --- D. 一体化轻量高刚度双齿齿圈 (内齿 54T, 外齿 60T) ---
+  // --- D. 一体化轻量高刚度双齿齿圈 (内齿 48T, 外齿 60T) ---
   ringGearMesh = createDualGearedRingMesh(Z_RING_INT, R_RING_INT, Z_RING_EXT, R_RING_EXT, 0.88, materials.ring, 0.8);
   ringGearMesh.position.set(POS_PSD_X, POS_PSD_Y, 2.4);
   assembly.add(ringGearMesh);
@@ -1753,6 +1784,15 @@ function initSceneAndModels() {
   instancedRollers = new THREE.InstancedMesh(sharedChainRollerGeo, materials.chainPin, 120);
   instancedPins = new THREE.InstancedMesh(sharedChainPinOuterGeo, materials.chainPin, 120);
 
+  // r128 的 Frustum.intersectsObject 仅按「基础几何包围球 × matrixWorld」剔除，不识别实例矩阵：
+  // 链板基础几何包围球半径仅约 0.36 且锚在 chainGroup 原点，一旦该点离开视锥
+  // (如推近观察后轮链盘啮合时)，整条 120 节链条会被误判为不可见而整体消失。
+  // 链条实例本就应始终参与渲染，直接关闭视锥剔除 (Draw Call 数量不受影响)。
+  instancedOuterPlates.frustumCulled = false;
+  instancedInnerPlates.frustumCulled = false;
+  instancedRollers.frustumCulled = false;
+  instancedPins.frustumCulled = false;
+
   chainGroup.add(instancedOuterPlates);
   chainGroup.add(instancedInnerPlates);
   chainGroup.add(instancedRollers);
@@ -1827,11 +1867,7 @@ function initSceneAndModels() {
   // 5. 后轮大链盘与链条下切点初始咬合解析相位精密锁死
   const s_rear_entry = chainPathGeom.topLen + chainPathGeom.arcFront + chainPathGeom.botLen;
   const step_rear = (Math.PI * 2) / Z_REAR_SPROCKET;
-  const stepFront = (Math.PI * 2) / Z_FRONT_SPROCKET;
-  const actualAtS0 = (chainPathGeom.aTop - chainPathGeom.topLen / R_FRONT_SPROCKET - initialPhase.sumShaft);
-  let angleDiff = (0.34 * stepFront - actualAtS0) % stepFront;
-  if (angleDiff < 0) angleDiff += stepFront;
-  const phaseAlignOffset = angleDiff * R_FRONT_SPROCKET;
+  const phaseAlignOffset = computeChainPhaseAlignOffset(chainPathGeom);
 
   initialPhase.rearSprocket = chainPathGeom.aBot + (phaseAlignOffset - s_rear_entry) / R_REAR_SPROCKET - 0.34 * step_rear;
   if (rearSprocketMesh) {
@@ -1901,15 +1937,8 @@ function updateChainLinks(distanceTraveled) {
   if (!chainPathGeom || !instancedOuterPlates) return;
   const g = chainPathGeom;
 
-  // 链条与小链轮齿槽完全居中闭环解析：
-  // 每个链节由前后相距 pitch 的两滚子组成，要使双滚子落入相邻齿槽弧底(0.84*step)，
-  // 链节中心在小链轮上必须精准对齐齿顶中心(0.34*stepFront)。
-  const stepFront = (Math.PI * 2) / Z_FRONT_SPROCKET;
-  const targetRelativeAngle = 0.34 * stepFront;
-  const actualAtS0 = (g.aTop - g.topLen / R_FRONT_SPROCKET - initialPhase.sumShaft);
-  let angleDiff = (targetRelativeAngle - actualAtS0) % stepFront;
-  if (angleDiff < 0) angleDiff += stepFront;
-  const phaseAlignOffset = angleDiff * R_FRONT_SPROCKET;
+  // 链条与小链轮齿槽完全居中闭环解析 (与初始相位对齐共用 computeChainPhaseAlignOffset，保证单一事实来源)
+  const phaseAlignOffset = computeChainPhaseAlignOffset(g);
 
   const halfPitch = CHAIN_PITCH / 2;
   const outerZ = 0.72 / 2; // 0.36
@@ -2069,7 +2098,12 @@ function setupInteractions() {
   window.addEventListener('pointerleave', hideTooltip);
   window.addEventListener('blur', hideTooltip);
   if (controls) {
-    controls.addEventListener('start', hideTooltip);
+    controls.addEventListener('start', () => {
+      hideTooltip();
+      // 用户手动接管相机 (拖拽/滚轮/触摸均会派发 start)：立即中止一键运镜动画，
+      // 避免脚本 lerp 与用户输入相互抢夺相机控制权
+      cancelCameraAnimation();
+    });
   }
 
   const speedSlider = document.getElementById('slider-speed');
@@ -2126,14 +2160,20 @@ function setupInteractions() {
 }
 
 let currentCameraAnimId = null;
-function moveCameraTo(pos, target) {
-  if (camera.position.distanceTo(pos) < 0.05 && controls.target.distanceTo(target) < 0.05) {
-    return;
-  }
+
+// 取消进行中的一键运镜动画 (用户交互接管或再次触发运镜时调用)
+function cancelCameraAnimation() {
   if (currentCameraAnimId) {
     cancelAnimationFrame(currentCameraAnimId);
     currentCameraAnimId = null;
   }
+}
+
+function moveCameraTo(pos, target) {
+  if (camera.position.distanceTo(pos) < 0.05 && controls.target.distanceTo(target) < 0.05) {
+    return;
+  }
+  cancelCameraAnimation();
   const startPos = camera.position.clone();
   const startTarget = controls.target.clone();
   const duration = 600;
@@ -2579,7 +2619,10 @@ function animate() {
   }
 
   const targetExplode = isExploded ? 1.0 : 0.0;
-  explodeFactor += (targetExplode - explodeFactor) * 0.08;
+  // 按 dt 归一化的指数平滑：以 60fps 下 0.08/帧 为基准速率，
+  // 高刷屏 (120/144Hz) 每帧步长自动减半，收敛耗时与 60Hz 一致
+  const explodeLerpK = 1 - Math.pow(1 - 0.08, dt * 60);
+  explodeFactor += (targetExplode - explodeFactor) * explodeLerpK;
   partsToExplode.forEach(item => {
     if (item.axis === 'z') {
       item.group.position.z = item.origPos.z + item.delta * explodeFactor;
@@ -2662,42 +2705,61 @@ function ensureDependencies(callback) {
     callback();
     return;
   }
-  const cdnList = [
-    "lib/three.min.js",
+
+  // head 中已同步尝试过本地 lib/ 地址，且 window.onload 触发时其结果已确定：
+  // 能走到这里说明本地至少有一个加载失败，重复请求同一本地地址毫无意义。
+  // 因此此处只按需补齐：
+  //   - THREE 缺失   → 依次从 CDN 加载 THREE，成功后按同序号 CDN 补加载 OrbitControls (版本匹配)；
+  //   - THREE 已在位 → 只补加载 OrbitControls，绝不重复请求 THREE。
+  const threeCdnList = [
     "https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js",
     "https://unpkg.com/three@0.128.0/build/three.min.js",
     "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"
   ];
   const ctrlCdnList = [
-    "lib/OrbitControls.js",
     "https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js",
     "https://unpkg.com/three@0.128.0/examples/js/controls/OrbitControls.js",
     "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/examples/js/controls/OrbitControls.js"
   ];
-  let idx = 0;
-  function tryNext() {
-    if (idx >= cdnList.length) {
-      console.error("Three.js 加载失败，请检查网络连接");
-      const alertBox = document.createElement('div');
-      alertBox.className = "absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 px-6 py-4 rounded-2xl glass-panel text-rose-400 z-50 text-center";
-      alertBox.innerText = "Three.js 资源加载失败，请检查网络连接或刷新页面重试。";
-      document.body.appendChild(alertBox);
+
+  function showLoadError() {
+    console.error("Three.js 资源加载失败，请检查网络连接");
+    const alertBox = document.createElement('div');
+    alertBox.className = "absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 px-6 py-4 rounded-2xl glass-panel text-rose-400 z-50 text-center";
+    alertBox.innerText = "Three.js 资源加载失败，请检查网络连接或刷新页面重试。";
+    document.body.appendChild(alertBox);
+  }
+
+  // 补加载 OrbitControls (THREE 必须已就绪)；与 THREE 保持同序号 CDN，确保 r128 版本匹配
+  function loadControls(idx) {
+    if (idx >= ctrlCdnList.length) {
+      showLoadError();
       return;
     }
     const s = document.createElement('script');
-    const curIdx = idx++;
-    s.src = cdnList[curIdx];
-    s.onload = () => {
-      const ctrlScript = document.createElement('script');
-      ctrlScript.src = ctrlCdnList[curIdx] || ctrlCdnList[0];
-      ctrlScript.onload = () => callback();
-      ctrlScript.onerror = () => tryNext();
-      document.head.appendChild(ctrlScript);
-    };
-    s.onerror = tryNext;
+    s.src = ctrlCdnList[idx];
+    s.onload = () => callback();
+    s.onerror = () => loadControls(idx + 1);
     document.head.appendChild(s);
   }
-  tryNext();
+
+  function loadThree(idx) {
+    if (idx >= threeCdnList.length) {
+      showLoadError();
+      return;
+    }
+    const s = document.createElement('script');
+    s.src = threeCdnList[idx];
+    s.onload = () => loadControls(idx);
+    s.onerror = () => loadThree(idx + 1);
+    document.head.appendChild(s);
+  }
+
+  if (window.THREE) {
+    loadControls(0);
+  } else {
+    loadThree(0);
+  }
 }
 
 window.onload = function () {
