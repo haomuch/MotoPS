@@ -30,6 +30,9 @@ const R_ICE = (M_GEAR * Z_ICE) / 2;               // 2.28 (实车 62.9mm，略�
 const R_CARRIER_IN = (M_GEAR * Z_CARRIER_IN) / 2; // 3.2775 (实车 90.5mm，略微缩减)
 // 曲轴初级传动系齿轮轴向啮合基准面 (外移至 Z = 4.25，完美匹配加宽后的大缸径短行程曲轴箱与主轴承座)
 const Z_PRIMARY_GEAR = 4.25;
+// 两个贯穿全场景的轴向啮合基准面：行星排/太阳轮/齿圈/副轴大齿轮/MG2 小齿轮共面，终传链条与前后链轮共面
+const PLANETARY_PLANE_Z = 2.4;
+const CHAIN_PLANE_Z = 4.2;
 // 行星排内部基于 m_int = 0.078 严格同心: R_sun(0.702) + 2*R_planet(0.585) = R_ring_int(1.872)
 const R_SUN = (M_PLANET_INT * Z_SUN) / 2;         // 0.702 (实车 19.4mm)
 const R_PLANET = (M_PLANET_INT * Z_PLANET) / 2;   // 0.585 (实车 16.2mm)
@@ -47,22 +50,31 @@ const CHAIN_TARGET_LEN = NUM_CHAIN_LINKS * CHAIN_PITCH; // 链条理论闭环总
 
 // 场景单位 → 毫米换算基准：以标准 520 滚子链节距 15.875mm 锚定 (CHAIN_PITCH ≈ 0.57596 场景单位)
 const UNIT_MM = 15.875 / CHAIN_PITCH; // ≈ 27.56 mm / 场景单位
-// 160/60-R17 轮胎滚动周长：由胎冠外半径 11.30 场景单位 (与后轮 LatheGeometry 剖面最高点严格一致)
-// 解析求得，保证「滑块车速 ↔ 后轮视觉转速」与 3D 胎径严格自洽
-// (旧值 1.916m 对应外径仅约 610mm，与模型实际外径 624mm 矛盾，视觉轮速偏快约 2.3%)
-const C_WHEEL = 2 * Math.PI * 11.30 * UNIT_MM / 1000; // ≈ 1.957 m
 
-// 解析求解使双轮公切线与包络总长严格等于 NUM_CHAIN_LINKS * CHAIN_PITCH 的中心距 (真车后轮链条张紧点)
+// 整车尺寸唯一基准：轮胎外半径、后轮轴心高度与地面切线均由这里派生，
+// 改胎径时只需改 TIRE_OUTER_RADIUS，滚周换速、胎冠剖面与地面高度会自动跟随
+const TIRE_OUTER_RADIUS = 11.30;                   // 160/60-R17 胎冠外半径 (与后轮 LatheGeometry 剖面最高点一致)
+const WHEEL_AXLE_Y = 3.0;                          // 后轮轴心高度
+const GROUND_Y = WHEEL_AXLE_Y - TIRE_OUTER_RADIUS; // 地面切线高度 ≈ -8.30
+// 轮胎滚动周长由胎冠外半径解析求得，保证「滑块车速 ↔ 后轮视觉转速」与 3D 胎径严格自洽
+const C_WHEEL = 2 * Math.PI * TIRE_OUTER_RADIUS * UNIT_MM / 1000; // ≈ 1.957 m
+
+// 双轮外公切线链条包络的唯一解析式：中心距求解与逐帧渲染几何共用，避免两套公式各自演化后漂移
+// 返回上下切线长度、前后轮包角与闭环总长（alpha 为切线法线相对连心线的偏移角）
+function chainEnvelope(r1, r2, distance) {
+  const alpha = Math.asin(Math.max(-1, Math.min(1, (r2 - r1) / distance)));
+  const tangent = Math.sqrt(Math.max(0, distance * distance - (r2 - r1) * (r2 - r1)));
+  const arcFront = r1 * (Math.PI - 2 * alpha);
+  const arcRear = r2 * (Math.PI + 2 * alpha);
+  return { alpha, tangent, arcFront, arcRear, totalLen: tangent * 2 + arcFront + arcRear };
+}
+
+// 解析求解使包络总长严格等于 NUM_CHAIN_LINKS * CHAIN_PITCH 的中心距 (真车后轮链条张紧点)
 function solveExactChainCenterDistance(r1, r2, targetLen) {
   let low = 15, high = 40;
   for (let i = 0; i < 60; i++) {
     const mid = (low + high) / 2;
-    const alpha = Math.asin(Math.max(-1, Math.min(1, (r2 - r1) / mid)));
-    const topLen = Math.sqrt(Math.max(0, mid * mid - (r2 - r1) * (r2 - r1)));
-    const arcFront = r1 * (Math.PI - 2 * alpha);
-    const arcRear = r2 * (Math.PI + 2 * alpha);
-    const len = topLen * 2 + arcFront + arcRear;
-    if (len < targetLen) low = mid; else high = mid;
+    if (chainEnvelope(r1, r2, mid).totalLen < targetLen) low = mid; else high = mid;
   }
   return (low + high) / 2;
 }
@@ -85,9 +97,9 @@ const POS_SUM_X = 0;
 
 // 1. 摩托车实际悬挂设计需求：前后链轮轴心连线相对于水平地面呈现 5° 倾斜角 (适度防下蹲 anti-squat 悬挂几何)
 const CHAIN_INCLINE_ANGLE = 5 * (Math.PI / 180); // 5° 倾角
-// 后轮轴高度（基于 160/60-R17 轮辋胎径与地面接触切线基准 Y=3.0）
+// 后轮轴高度（基于 160/60-R17 轮辋胎径与地面接触切线基准 Y=WHEEL_AXLE_Y）
 const DIST_CHAIN_EXACT = solveExactChainCenterDistance(R_FRONT_SPROCKET, R_REAR_SPROCKET, CHAIN_TARGET_LEN);
-const POS_REAR_WHEEL_Y = 3.0;
+const POS_REAR_WHEEL_Y = WHEEL_AXLE_Y;
 // 副轴高度略微抬高，满足前后链轮轴心连线呈现 5° 倾角：
 const POS_SUM_Y = POS_REAR_WHEEL_Y + DIST_CHAIN_EXACT * Math.sin(CHAIN_INCLINE_ANGLE);
 
@@ -159,38 +171,61 @@ function calculateKinematics(speedKmh, iceRpm) {
   return { wheelRpm, sumShaftRpm, mg2Rpm, ringRpm, carrierRpm, mg1Rpm };
 }
 
-// 精确外齿齿轮几何体 (保持完整实心盘面机械质感，支持多组同色系高协调度旋转定位 Marker)
-function createExternalGearMesh(teeth, pitchRadius, thickness, material, isHollow, innerRadius, addMarker = false, markerRadius = 0.20, markerDist = 0, markerColor = null, numMarkers = 3, addendumCoef = 1.0) {
-  const shape = new THREE.Shape();
-  const m = (2 * pitchRadius) / teeth;
-  const ha = addendumCoef * m;
-  const hf = 1.2 * m;
-  const rOuter = pitchRadius + ha;
-  const rRoot = Math.max(0.1, pitchRadius - hf);
+// 梯形近似齿廓的统一描迹：0~0.24 齿根→齿顶，0.24~0.44 齿顶段，0.44~0.68 齿顶→齿根，其余为齿槽
+// 外齿 (rRoot < rTip) 与内齿 (rRoot > rTip) 共用同一段代码，仅半径传入顺序不同；
+// 齿顶中心固定落在 0.34*step、齿槽中心落在 0.84*step —— 全工程相位对齐均以此为准
+function traceTrapezoidTeeth(path, teeth, rootRadius, tipRadius) {
   const step = (Math.PI * 2) / teeth;
-
   for (let i = 0; i < teeth; i++) {
     const a0 = i * step;
     const a1 = a0 + step * 0.24;
     const a2 = a0 + step * 0.44;
     const a3 = a0 + step * 0.68;
 
-    const p0x = Math.cos(a0) * rRoot;
-    const p0y = Math.sin(a0) * rRoot;
-    const p1x = Math.cos(a1) * rOuter;
-    const p1y = Math.sin(a1) * rOuter;
-    const p2x = Math.cos(a2) * rOuter;
-    const p2y = Math.sin(a2) * rOuter;
-    const p3x = Math.cos(a3) * rRoot;
-    const p3y = Math.sin(a3) * rRoot;
+    const p0x = Math.cos(a0) * rootRadius;
+    const p0y = Math.sin(a0) * rootRadius;
+    const p1x = Math.cos(a1) * tipRadius;
+    const p1y = Math.sin(a1) * tipRadius;
+    const p2x = Math.cos(a2) * tipRadius;
+    const p2y = Math.sin(a2) * tipRadius;
+    const p3x = Math.cos(a3) * rootRadius;
+    const p3y = Math.sin(a3) * rootRadius;
 
-    if (i === 0) shape.moveTo(p0x, p0y);
-    else shape.lineTo(p0x, p0y);
-    shape.lineTo(p1x, p1y);
-    shape.lineTo(p2x, p2y);
-    shape.lineTo(p3x, p3y);
+    if (i === 0) path.moveTo(p0x, p0y);
+    else path.lineTo(p0x, p0y);
+    path.lineTo(p1x, p1y);
+    path.lineTo(p2x, p2y);
+    path.lineTo(p3x, p3y);
   }
-  shape.closePath();
+  path.closePath();
+  return path;
+}
+
+// 外齿盘形轮廓 (齿顶向外凸出)
+function buildExternalGearShape(teeth, pitchRadius, addendumCoef = 1.0) {
+  const m = (2 * pitchRadius) / teeth;
+  return traceTrapezoidTeeth(
+    new THREE.Shape(),
+    teeth,
+    Math.max(0.1, pitchRadius - 1.2 * m),
+    pitchRadius + addendumCoef * m
+  );
+}
+
+// 内齿圈孔轮廓 (齿顶向内深入，故齿根半径大于齿顶半径，环壁保留充裕厚度)
+function buildInternalGearPath(teeth, pitchRadius, addendumCoef = 1.0) {
+  const m = (2 * pitchRadius) / teeth;
+  return traceTrapezoidTeeth(
+    new THREE.Path(),
+    teeth,
+    pitchRadius + 1.2 * m,
+    pitchRadius - addendumCoef * m
+  );
+}
+
+// 精确外齿齿轮几何体 (保持完整实心盘面机械质感，支持多组同色系高协调度旋转定位 Marker)
+function createExternalGearMesh(teeth, pitchRadius, thickness, material, isHollow, innerRadius, addMarker = false, markerRadius = 0.20, markerDist = 0, markerColor = null, numMarkers = 3, addendumCoef = 1.0) {
+  const shape = buildExternalGearShape(teeth, pitchRadius, addendumCoef);
 
   // 中心大孔 (仅在轴穿孔时镂空)
   if (isHollow && innerRadius > 0) {
@@ -272,71 +307,11 @@ function createExternalGearMesh(teeth, pitchRadius, thickness, material, isHollo
 
 // 制作内外双齿齿圈：外有 60 个外齿(m_sum=0.08)，内有 48 个内齿(m_int=0.078)，环壁兼具紧凑轻量与高抗扭刚度
 function createDualGearedRingMesh(intTeeth, intPitchRadius, extTeeth, extPitchRadius, thickness, material, addendumCoef = 1.0) {
-  const shape = new THREE.Shape();
-  const mExt = (2 * extPitchRadius) / extTeeth;
-  const mInt = (2 * intPitchRadius) / intTeeth;
-  const haExt = addendumCoef * mExt;
-  const hfExt = 1.2 * mExt;
-  const haInt = addendumCoef * mInt;
-  const hfInt = 1.2 * mInt;
-
   // 1. 外齿轮廓（外向凸出）
-  const rOuterMax = extPitchRadius + haExt;
-  const rOuterRoot = extPitchRadius - hfExt;
-  const extStep = (Math.PI * 2) / extTeeth;
+  const shape = buildExternalGearShape(extTeeth, extPitchRadius, addendumCoef);
 
-  for (let i = 0; i < extTeeth; i++) {
-    const a0 = i * extStep;
-    const a1 = a0 + extStep * 0.24;
-    const a2 = a0 + extStep * 0.44;
-    const a3 = a0 + extStep * 0.68;
-
-    const p0x = Math.cos(a0) * rOuterRoot;
-    const p0y = Math.sin(a0) * rOuterRoot;
-    const p1x = Math.cos(a1) * rOuterMax;
-    const p1y = Math.sin(a1) * rOuterMax;
-    const p2x = Math.cos(a2) * rOuterMax;
-    const p2y = Math.sin(a2) * rOuterMax;
-    const p3x = Math.cos(a3) * rOuterRoot;
-    const p3y = Math.sin(a3) * rOuterRoot;
-
-    if (i === 0) shape.moveTo(p0x, p0y);
-    else shape.lineTo(p0x, p0y);
-    shape.lineTo(p1x, p1y);
-    shape.lineTo(p2x, p2y);
-    shape.lineTo(p3x, p3y);
-  }
-  shape.closePath();
-
-  // 2. 内齿轮廓（内孔路径顺时针，具有充裕的环形实体壁厚）
-  const hole = new THREE.Path();
-  const rIntRoot = intPitchRadius + hfInt; // 内齿齿根（靠外）
-  const rIntTip = intPitchRadius - haInt;  // 内齿齿尖（向内深入）
-  const intStep = (Math.PI * 2) / intTeeth;
-
-  for (let j = 0; j < intTeeth; j++) {
-    const b0 = j * intStep;
-    const b1 = b0 + intStep * 0.24;
-    const b2 = b0 + intStep * 0.44;
-    const b3 = b0 + intStep * 0.68;
-
-    const q0x = Math.cos(b0) * rIntRoot;
-    const q0y = Math.sin(b0) * rIntRoot;
-    const q1x = Math.cos(b1) * rIntTip;
-    const q1y = Math.sin(b1) * rIntTip;
-    const q2x = Math.cos(b2) * rIntTip;
-    const q2y = Math.sin(b2) * rIntTip;
-    const q3x = Math.cos(b3) * rIntRoot;
-    const q3y = Math.sin(b3) * rIntRoot;
-
-    if (j === 0) hole.moveTo(q0x, q0y);
-    else hole.lineTo(q0x, q0y);
-    hole.lineTo(q1x, q1y);
-    hole.lineTo(q2x, q2y);
-    hole.lineTo(q3x, q3y);
-  }
-  hole.closePath();
-  shape.holes.push(hole);
+  // 2. 内齿轮廓（内孔路径，齿顶向内深入，具有充裕的环形实体壁厚）
+  shape.holes.push(buildInternalGearPath(intTeeth, intPitchRadius, addendumCoef));
 
   const extrudeSettings = {
     depth: thickness,
@@ -402,36 +377,7 @@ function createBrakeDiscMesh(radius, thickness) {
 
 // 制作 48T 摩托车轻量化竞技大链盘 (赛车级六窗圆角轻量化镂空、6组法兰螺栓安装孔、辐条二级减重孔与双色阶梯盘面)
 function createLightweightRearSprocketMesh(teeth, pitchRadius, thickness, sprocketMat, steelMat, machinedMat) {
-  const shape = new THREE.Shape();
-  const m = (2 * pitchRadius) / teeth;
-  const ha = 1.0 * m;
-  const hf = 1.2 * m;
-  const rOuter = pitchRadius + ha;
-  const rRoot = Math.max(0.1, pitchRadius - hf);
-  const step = (Math.PI * 2) / teeth;
-
-  for (let i = 0; i < teeth; i++) {
-    const a0 = i * step;
-    const a1 = a0 + step * 0.24;
-    const a2 = a0 + step * 0.44;
-    const a3 = a0 + step * 0.68;
-
-    const p0x = Math.cos(a0) * rRoot;
-    const p0y = Math.sin(a0) * rRoot;
-    const p1x = Math.cos(a1) * rOuter;
-    const p1y = Math.sin(a1) * rOuter;
-    const p2x = Math.cos(a2) * rOuter;
-    const p2y = Math.sin(a2) * rOuter;
-    const p3x = Math.cos(a3) * rRoot;
-    const p3y = Math.sin(a3) * rRoot;
-
-    if (i === 0) shape.moveTo(p0x, p0y);
-    else shape.lineTo(p0x, p0y);
-    shape.lineTo(p1x, p1y);
-    shape.lineTo(p2x, p2y);
-    shape.lineTo(p3x, p3y);
-  }
-  shape.closePath();
+  const shape = buildExternalGearShape(teeth, pitchRadius, 1.0);
 
   // 1. 中心大安装定位孔 (R = 1.55)
   const centerHole = new THREE.Path();
@@ -751,21 +697,15 @@ function computeChainGeometry() {
   const d = Math.sqrt(dx * dx + dy * dy);
   const baseAngle = Math.atan2(dy, dx);
 
-  // 外公切线法线与两轮连心线法向的偏移角 (r2 > r1)
-  const alpha = Math.asin(Math.max(-1, Math.min(1, (r2 - r1) / d)));
-  const topTangentLen = Math.sqrt(Math.max(0, d * d - (r2 - r1) * (r2 - r1)));
+  // 切线长度、前后包角与闭环总长统一由 chainEnvelope 给出（与中心距二分求解共用同一公式）
+  // alpha: 切线法线与连心线法向的偏移角；tangent: 单侧外公切线长度
+  const { alpha, tangent: topTangentLen, arcFront, arcRear, totalLen } = chainEnvelope(r1, r2, d);
 
   // 上下公切线的外法线极角：
   // 上切线法线朝上偏左：baseAngle + PI/2 + alpha
   // 下切线法线朝下偏左：baseAngle - PI/2 - alpha
   const aTop = baseAngle + Math.PI / 2 + alpha;
   const aBot = baseAngle - Math.PI / 2 - alpha;
-
-  // 小轮 (前) 接触包角必定小于 180° (PI - 2*alpha)
-  // 大轮 (后) 接触包角必定大于 180° (PI + 2*alpha)
-  const arcFront = r1 * (Math.PI - 2 * alpha);
-  const arcRear = r2 * (Math.PI + 2 * alpha);
-  const totalLen = topTangentLen * 2 + arcFront + arcRear;
 
   // 预计算上/下公切线世界切点坐标与切向角 (避免动画每帧对 120 节链条重复进行数千次三角函数运算)
   const xTopStart = x2 + Math.cos(aTop) * r2;
@@ -858,8 +798,7 @@ function createChainHitProxy(g) {
 
 function initSceneAndModels() {
   const container = document.getElementById('canvas-container');
-  const width = container.clientWidth || window.innerWidth;
-  const height = container.clientHeight || window.innerHeight;
+  const { w: width, h: height } = getViewportSize();
 
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0a1120);
@@ -899,13 +838,14 @@ function initSceneAndModels() {
   mainSun.shadow.mapSize.width = 2048;
   mainSun.shadow.mapSize.height = 2048;
   mainSun.shadow.bias = -0.0001;
-  // 拓展阴影视锥体，完整覆盖曲轴发动机前端(X=-16)至后轮最远端全宽总成(X=38)
-  mainSun.shadow.camera.left = -23;
-  mainSun.shadow.camera.right = 43;
-  mainSun.shadow.camera.top = 22;
-  mainSun.shadow.camera.bottom = -16;
-  mainSun.shadow.camera.near = 10;
-  mainSun.shadow.camera.far = 120;
+  // 阴影视锥按光空间实测包围盒收紧：整车投影范围为 x ∈ [-13, 31]、y ∈ [-22, 12]、距离 ∈ [42, 61]。
+  // 原 bottom=-16 会把后轮下半部裁出视锥（该区域完全不参与投影），此处留出余量并收紧边界以提高有效分辨率。
+  mainSun.shadow.camera.left = -18;
+  mainSun.shadow.camera.right = 36;
+  mainSun.shadow.camera.top = 18;
+  mainSun.shadow.camera.bottom = -26;
+  mainSun.shadow.camera.near = 30;
+  mainSun.shadow.camera.far = 90;
   scene.add(mainSun);
 
   const fillLightFront = new THREE.DirectionalLight(0x38bdf8, 1.0);
@@ -920,9 +860,9 @@ function initSceneAndModels() {
   bottomBounceLight.position.set(0, -25, 0);
   scene.add(bottomBounceLight);
 
-  // Floor Grid (与 160/60-R17 真实后轮外半径 11.30 紧密贴合: 3.0 - 11.30 = -8.30)
+  // Floor Grid (地面切线高度由轮胎外半径与后轴高度派生，与 160/60-R17 外径严格贴合)
   const grid = new THREE.GridHelper(100, 100, 0x334155, 0x1e293b);
-  grid.position.set(8.5, -8.30, 0);
+  grid.position.set(8.5, GROUND_Y, 0);
   scene.add(grid);
 
   // 材质库
@@ -1246,7 +1186,7 @@ function initSceneAndModels() {
   // 太阳轮 (18T, 内部模数 0.078, R=0.702)
   // 太阳轮中心挖空至 R=0.52，正好等于 MG1 电机轴直径 1.04 的一半，轴贯穿其中且端面处严丝合缝
   sunGear = createExternalGearMesh(Z_SUN, R_SUN, 0.88, materials.sun, true, 0.52, false, 0, 0, null, 3, 0.8);
-  sunGear.position.set(POS_PSD_X, POS_PSD_Y, 2.4);
+  sunGear.position.set(POS_PSD_X, POS_PSD_Y, PLANETARY_PLANE_Z);
   assembly.add(sunGear);
 
   // --- C. 行星架总成 (69T 大齿轮 + 刚性传动筒 + 镂空双挡板 + 3个 18T 行星轮) ---
@@ -1279,7 +1219,7 @@ function initSceneAndModels() {
   carrierAssembly.add(carrierBearing);
 
   const carrierSpiderGroup = new THREE.Group();
-  carrierSpiderGroup.position.set(0, 0, 2.4);
+  carrierSpiderGroup.position.set(0, 0, PLANETARY_PLANE_Z);
 
   const planetCenterDist = R_SUN + R_PLANET;
 
@@ -1379,7 +1319,7 @@ function initSceneAndModels() {
 
   // --- D. 一体化轻量高刚度双齿齿圈 (内齿 48T, 外齿 60T) ---
   ringGearMesh = createDualGearedRingMesh(Z_RING_INT, R_RING_INT, Z_RING_EXT, R_RING_EXT, 0.88, materials.ring, 0.8);
-  ringGearMesh.position.set(POS_PSD_X, POS_PSD_Y, 2.4);
+  ringGearMesh.position.set(POS_PSD_X, POS_PSD_Y, PLANETARY_PLANE_Z);
   assembly.add(ringGearMesh);
 
   // --- E. MG2 主驱动电机 ---
@@ -1413,7 +1353,7 @@ function initSceneAndModels() {
 
   // MG2 驱动小齿轮 (27T实心盘面，带单组深青铜/钛金旋转定位 Marker)
   mg2Pinion = createExternalGearMesh(Z_MG2_PINION, R_MG2, 0.85, materials.mg2Pinion, false, 0, true, 0.10, 0.70, 0x78350f, 1);
-  mg2Pinion.position.set(0, 0, 2.4);
+  mg2Pinion.position.set(0, 0, PLANETARY_PLANE_Z);
   mg2Group.add(mg2Pinion);
   assembly.add(mg2Group);
 
@@ -1423,7 +1363,7 @@ function initSceneAndModels() {
 
   // 1. 副轴汇总大齿轮 (81T实心盘面)，带3组同色系深钛钢旋转定位 Marker
   sumGear = createExternalGearMesh(Z_SUM_GEAR, R_SUM, 0.88, materials.aluminumMachined, false, 0, true, 0.20, 2.20, 0x64748b, 3);
-  sumGear.position.set(0, 0, 2.4);
+  sumGear.position.set(0, 0, PLANETARY_PLANE_Z);
   outShaftGroup.add(sumGear);
 
   const sumFlangeGeo = new THREE.CylinderGeometry(1.4, 1.6, 0.4, 24);
@@ -1441,7 +1381,7 @@ function initSceneAndModels() {
 
   // 3. 终传 15T 小链轮，与副轴完全一体化花键紧固
   frontSprocket = createExternalGearMesh(Z_FRONT_SPROCKET, R_FRONT_SPROCKET, 0.36, materials.chainSprocket, false, 0);
-  frontSprocket.position.set(0, 0, 4.2);
+  frontSprocket.position.set(0, 0, CHAIN_PLANE_Z);
   outShaftGroup.add(frontSprocket);
 
   // 4. 小链轮锁紧轴端压板螺栓
@@ -1470,7 +1410,7 @@ function initSceneAndModels() {
     new THREE.Vector2(10.35, -2.65),// 6: 胎肩下过渡
     new THREE.Vector2(10.85, -2.00),// 7: 胎肩大曲率弧
     new THREE.Vector2(11.18, -1.15),// 8: 胎冠倾角过渡
-    new THREE.Vector2(11.30, 0.0),  // 9: 胎冠中心最高点 (外半径 11.30，外径 624mm)
+    new THREE.Vector2(TIRE_OUTER_RADIUS, 0.0), // 9: 胎冠中心最高点 (外径 624mm，与 C_WHEEL 同源)
     new THREE.Vector2(11.18, 1.15), // 10: 左侧胎冠倾角过渡
     new THREE.Vector2(10.85, 2.00), // 11: 左侧胎肩
     new THREE.Vector2(10.35, 2.65), // 12: 左侧胎肩下过渡
@@ -1665,7 +1605,7 @@ function initSceneAndModels() {
     materials.steelShaft,
     materials.aluminumMachined
   );
-  rearSprocketMesh.position.set(0, 0, 4.2);
+  rearSprocketMesh.position.set(0, 0, CHAIN_PLANE_Z);
   wheelGroup.add(rearSprocketMesh);
 
   const brakeDisc = createBrakeDiscMesh(4.2, 0.18);
@@ -1776,7 +1716,7 @@ function initSceneAndModels() {
   chainPathGeom = computeChainGeometry();
 
   chainGroup = new THREE.Group();
-  chainGroup.position.set(0, 0, 4.2);
+  chainGroup.position.set(0, 0, CHAIN_PLANE_Z);
 
   getChainGeometries();
   instancedOuterPlates = new THREE.InstancedMesh(sharedChainPlateGeo, materials.chainOuter, 120);
@@ -1993,7 +1933,8 @@ function updateChainLinks(distanceTraveled) {
     instancedRollers.setMatrixAt(k, _chainDummyMatrix);
     instancedPins.setMatrixAt(k, _chainDummyMatrix);
 
-    // 2. 链板 (外链节与内链节交替)
+    // 2. 链板：每个链节只挂一副链板 —— 偶数节用外链板、奇数节用内链板（二者互斥，非叠加）
+    //    该副的两片分别占用本类型实例数组的相邻两个槽位：120 节 = 60 外链节 + 60 内链节 = 240 片，符合真实链条
     if (k % 2 === 0) {
       // 外链节：使用外链板 (两片)
       _chainDummyPos.set(px, py, outerZ);
@@ -2075,18 +2016,30 @@ function setupInteractions() {
   tooltipDesc = document.getElementById('tooltip-desc');
   cachedHitCandidates = interactiveMeshes.map(item => item.mesh);
 
+  // 触摸端轻点拾取：按下与抬起的位移/耗时都在阈值内才判定为 tap，避免拖拽视角误触发
+  const TAP_MAX_MOVE = 12; // px
+  const TAP_MAX_MS = 600;
+  let tapPointerId = null;
+  let tapStartX = 0, tapStartY = 0, tapStartTs = 0;
+  let tapHideTimer = null;
+
   function hideTooltip() {
     if (tooltip) tooltip.style.opacity = '0';
     raycastPending = false;
   }
 
+  function clearTapHideTimer() {
+    if (tapHideTimer !== null) {
+      clearTimeout(tapHideTimer);
+      tapHideTimer = null;
+    }
+  }
+
   // 节流鼠标与指针移动，将射线计算转移到渲染帧中
   function onPointerMove(e) {
-    // 触屏滑动调整视角或多点触控时忽略射线拾取，避免 Tooltip 遮挡闪烁
-    if (e.pointerType === 'touch') {
-      hideTooltip();
-      return;
-    }
+    // 触屏没有 hover 语义：移动阶段不拾取，交给 pointerup 的轻点判定
+    if (e.pointerType === 'touch') return;
+    clearTapHideTimer();
     cachedMouseX = e.clientX;
     cachedMouseY = e.clientY;
     mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
@@ -2094,7 +2047,37 @@ function setupInteractions() {
     raycastPending = true;
   }
 
+  function onPointerDown(e) {
+    if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return;
+    // 只有落在 3D 画布上的轻点才参与拾取，避免点按钮/拖滑块时误弹零件提示
+    if (!renderer || e.target !== renderer.domElement) return;
+    tapPointerId = e.pointerId;
+    tapStartX = e.clientX;
+    tapStartY = e.clientY;
+    tapStartTs = performance.now();
+  }
+
+  // 触屏轻点：立即解算一次射线，并让提示停留片刻后自动淡出
+  function onPointerUp(e) {
+    if (tapPointerId === null || e.pointerId !== tapPointerId) return;
+    tapPointerId = null;
+    const moved = Math.hypot(e.clientX - tapStartX, e.clientY - tapStartY);
+    if (moved > TAP_MAX_MOVE || performance.now() - tapStartTs > TAP_MAX_MS) return; // 视为拖拽视角
+
+    cachedMouseX = e.clientX;
+    cachedMouseY = e.clientY;
+    mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+    mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+    performRaycast();
+
+    clearTapHideTimer();
+    tapHideTimer = setTimeout(hideTooltip, 2600);
+  }
+
   window.addEventListener('pointermove', onPointerMove, { passive: true });
+  window.addEventListener('pointerdown', onPointerDown, { passive: true });
+  window.addEventListener('pointerup', onPointerUp, { passive: true });
+  window.addEventListener('pointercancel', () => { tapPointerId = null; }, { passive: true });
   window.addEventListener('pointerleave', hideTooltip);
   window.addEventListener('blur', hideTooltip);
   if (controls) {
@@ -2218,9 +2201,7 @@ function calculateBaseScale(w, h) {
 
 function updateResponsiveScale() {
   if (!camera) return;
-  const container = document.getElementById('canvas-container');
-  const w = container ? (container.clientWidth || window.innerWidth) : window.innerWidth;
-  const h = container ? (container.clientHeight || window.innerHeight) : window.innerHeight;
+  const { w, h } = getViewportSize();
   const aspect = w / h;
 
   const newBaseScale = calculateBaseScale(w, h);
@@ -2245,9 +2226,7 @@ function updateResponsiveScale() {
 }
 
 function onWindowResize() {
-  const container = document.getElementById('canvas-container');
-  const w = container ? (container.clientWidth || window.innerWidth) : window.innerWidth;
-  const h = container ? (container.clientHeight || window.innerHeight) : window.innerHeight;
+  const { w, h } = getViewportSize();
 
   updateResponsiveScale();
 
@@ -2632,7 +2611,7 @@ function animate() {
   });
 
   const RAD_PER_SEC = (Math.PI * 2) / 60;
-  // 显示转速缩放为实际转速的 1/10
+  // 视觉转速缩放：0.028 ≈ 实际转速的 1/36，远慢于真车，便于肉眼观察转向与齿面啮合
   const speedScale = 0.028;
 
   // 1. 后轮 (逆时针正向旋转)
