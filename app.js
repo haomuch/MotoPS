@@ -1980,9 +1980,35 @@ let tooltip = null;
 let tooltipTitle = null;
 let tooltipDesc = null;
 let cachedHitCandidates = null;
+let isAdjustingSliders = false;
+
+// 判断指针是否被上层 UI（如车速/转速调节面板、控制栏等）遮挡，防止射线穿透到背后的 3D 摩托车零件
+function isPointerBlockedByUI(clientX, clientY, target) {
+  // 1. 事件目标检查：若目标不是 3D 画布本身，且属于面板或控件
+  if (target && target !== renderer?.domElement) {
+    if (target.closest && target.closest('footer, header, .glass-panel, input, button, label')) {
+      return true;
+    }
+  }
+  // 2. 坐标点顶层元素检查：防止拖拽或快速划过时 target 判定滞后，确保绝对遮挡
+  if (clientX !== undefined && clientY !== undefined && typeof document.elementFromPoint === 'function') {
+    const el = document.elementFromPoint(clientX, clientY);
+    if (el && el !== renderer?.domElement && el !== document.body && el.id !== 'canvas-container') {
+      if (el.closest && el.closest('footer, header, .glass-panel, input, button, label')) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
 
 function performRaycast() {
   if (!raycaster || !mouse || !tooltip || !cachedHitCandidates) return;
+  // 若正在调节滑块或鼠标指针在 UI 面板（如两个调节面板）上方，面板完全遮挡后方的摩托车，不触发悬浮框
+  if (isAdjustingSliders || isPointerBlockedByUI(cachedMouseX, cachedMouseY)) {
+    tooltip.style.opacity = '0';
+    return;
+  }
   raycaster.setFromCamera(mouse, camera);
   const intersects = raycaster.intersectObjects(cachedHitCandidates, true);
 
@@ -2040,6 +2066,13 @@ function setupInteractions() {
     // 触屏没有 hover 语义：移动阶段不拾取，交给 pointerup 的轻点判定
     if (e.pointerType === 'touch') return;
     clearTapHideTimer();
+
+    // 正在调节滑块或悬停在两个调节面板等 UI 遮挡层上方时，完全阻断射线，遮挡后方摩托车并隐藏提示框
+    if (isAdjustingSliders || isPointerBlockedByUI(e.clientX, e.clientY, e.target)) {
+      hideTooltip();
+      return;
+    }
+
     cachedMouseX = e.clientX;
     cachedMouseY = e.clientY;
     mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
@@ -2091,6 +2124,43 @@ function setupInteractions() {
 
   const speedSlider = document.getElementById('slider-speed');
   const iceSlider = document.getElementById('slider-ice');
+
+  function startSliderAdjust() {
+    isAdjustingSliders = true;
+    hideTooltip();
+  }
+  function stopSliderAdjust() {
+    isAdjustingSliders = false;
+  }
+
+  [speedSlider, iceSlider].forEach(slider => {
+    if (!slider) return;
+    slider.addEventListener('pointerdown', startSliderAdjust);
+    slider.addEventListener('mousedown', startSliderAdjust);
+    slider.addEventListener('touchstart', startSliderAdjust, { passive: true });
+    slider.addEventListener('input', () => {
+      isAdjustingSliders = true;
+      hideTooltip();
+    });
+    slider.addEventListener('change', stopSliderAdjust);
+  });
+
+  window.addEventListener('pointerup', stopSliderAdjust);
+  window.addEventListener('mouseup', stopSliderAdjust);
+  window.addEventListener('touchend', stopSliderAdjust);
+  window.addEventListener('pointercancel', stopSliderAdjust);
+
+  // 当鼠标指针滑入底部调节面板或顶部控制面板时，立即隐藏说明框，阻止穿透后方模型
+  const bottomPanel = document.querySelector('footer');
+  if (bottomPanel) {
+    bottomPanel.addEventListener('pointerenter', hideTooltip);
+    bottomPanel.addEventListener('pointerover', hideTooltip);
+  }
+  const topPanel = document.querySelector('header');
+  if (topPanel) {
+    topPanel.addEventListener('pointerenter', hideTooltip);
+    topPanel.addEventListener('pointerover', hideTooltip);
+  }
 
   speedSlider.addEventListener('input', (e) => {
     currentSpeed = parseFloat(e.target.value);
