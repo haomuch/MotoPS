@@ -42,7 +42,8 @@ const R_RING_EXT = (M_SUM_GEAR * Z_RING_EXT) / 2;     // 2.40 (实车 66.2mm，�
 const R_SUM = (M_SUM_GEAR * Z_SUM_GEAR) / 2;          // 3.24 (实车 89.4mm)
 const R_MG2 = (M_SUM_GEAR * Z_MG2_PINION) / 2;        // 1.08 (实车 29.8mm)
 const R_FRONT_SPROCKET = 1.375;                     // 15T 小链轮有效分度半径 (实车 38.0mm)
-// 后轮大链盘严格与小链轮具有相同的理论齿距节圆半径 (4.125)
+// 后轮大链盘与小链轮保持同一模数与齿距，节圆半径按齿数等比放大 (1.375 × 48/15 = 4.4)，
+// 从而 ω_sum·R_front ≡ ω_wheel·R_rear，链条与前后链轮的线速度严格无滑移绑定
 const R_REAR_SPROCKET = (R_FRONT_SPROCKET * Z_REAR_SPROCKET) / Z_FRONT_SPROCKET;
 const CHAIN_PITCH = (Math.PI * 2 * R_FRONT_SPROCKET) / Z_FRONT_SPROCKET; // 节距 (约 0.57595865)
 const NUM_CHAIN_LINKS = 120; // 标准整节数 (120 节)
@@ -621,7 +622,7 @@ let sharedChainRollerGeo = null;
 let sharedChainPinOuterGeo = null;
 
 function getChainGeometries() {
-  if (sharedChainPlateGeo) return;
+  if (sharedChainPlateGeo && sharedChainRollerGeo && sharedChainPinOuterGeo) return;
   const pitch = CHAIN_PITCH;
   const pinR = 0.11;
   const rollerR = 0.21;
@@ -838,11 +839,14 @@ function initSceneAndModels() {
   mainSun.shadow.mapSize.width = 2048;
   mainSun.shadow.mapSize.height = 2048;
   mainSun.shadow.bias = -0.0001;
-  // 阴影视锥按光空间实测包围盒收紧：整车投影范围为 x ∈ [-13, 31]、y ∈ [-22, 12]、距离 ∈ [42, 61]。
-  // 原 bottom=-16 会把后轮下半部裁出视锥（该区域完全不参与投影），此处留出余量并收紧边界以提高有效分辨率。
+  // 阴影视锥按光空间包围盒收紧：整车装配体（不含地面网格）世界包围盒约为
+  // x ∈ [-13.4, 36.5]、y ∈ [-8.3, 16.8]、z ∈ [-6.7, 6.7]；沿主光方向 (25,45,35)→原点 投影后，
+  // 横向 ∈ [-12.6, 31.4]、纵向 ∈ [-22.8, 18.2]、深度 ∈ [35.6, 66.9]。
+  // 原 bottom=-16 会把后轮下半部裁出视锥（该区域完全不参与投影），已改为 -26；
+  // 下列各边界相对上述投影范围均保留约 2 单位余量（top 原为 18，低于凸轮轴罩顶点 18.2，已改为 20）。
   mainSun.shadow.camera.left = -18;
   mainSun.shadow.camera.right = 36;
-  mainSun.shadow.camera.top = 18;
+  mainSun.shadow.camera.top = 20;
   mainSun.shadow.camera.bottom = -26;
   mainSun.shadow.camera.near = 30;
   mainSun.shadow.camera.far = 90;
@@ -1857,7 +1861,7 @@ function initSceneAndModels() {
 
   // 初始化运动学并渲染首次 UI
   currentKine = calculateKinematics(currentSpeed, currentIceRpm);
-  updateUI(currentKine);
+  updateUI(currentKine, currentSpeed, currentIceRpm);
 
   setupInteractions();
   window.addEventListener('resize', onWindowResize, false);
@@ -1963,10 +1967,10 @@ function updateChainLinks(distanceTraveled) {
 }
 
 // 仅在滑块输入或初始化时更新 DOM，避免 60fps~144fps 频繁重排
-function updateUI(kine) {
+function updateUI(kine, speedKmh, iceRpm) {
   if (!kine) return;
-  document.getElementById('lbl-speed').innerText = Math.round(currentSpeed);
-  document.getElementById('lbl-ice').innerText = Math.round(currentIceRpm);
+  document.getElementById('lbl-speed').innerText = Math.round(speedKmh);
+  document.getElementById('lbl-ice').innerText = Math.round(iceRpm);
 
   document.getElementById('val-mg1-rpm').innerText = Math.round(kine.mg1Rpm);
   document.getElementById('val-mg2-rpm').innerText = Math.round(kine.mg2Rpm);
@@ -2135,12 +2139,18 @@ function setupInteractions() {
 
   [speedSlider, iceSlider].forEach(slider => {
     if (!slider) return;
+    const isSpeedSlider = slider === speedSlider;
     slider.addEventListener('pointerdown', startSliderAdjust);
     slider.addEventListener('mousedown', startSliderAdjust);
     slider.addEventListener('touchstart', startSliderAdjust, { passive: true });
-    slider.addEventListener('input', () => {
+    // 单个 input 监听内一次完成：阻断射线拾取、同步滑块状态、刷新运动学解算与 UI
+    slider.addEventListener('input', (e) => {
       isAdjustingSliders = true;
       hideTooltip();
+      if (isSpeedSlider) currentSpeed = parseFloat(e.target.value);
+      else currentIceRpm = parseFloat(e.target.value);
+      currentKine = calculateKinematics(currentSpeed, currentIceRpm);
+      updateUI(currentKine, currentSpeed, currentIceRpm);
     });
     slider.addEventListener('change', stopSliderAdjust);
   });
@@ -2161,18 +2171,6 @@ function setupInteractions() {
     topPanel.addEventListener('pointerenter', hideTooltip);
     topPanel.addEventListener('pointerover', hideTooltip);
   }
-
-  speedSlider.addEventListener('input', (e) => {
-    currentSpeed = parseFloat(e.target.value);
-    currentKine = calculateKinematics(currentSpeed, currentIceRpm);
-    updateUI(currentKine);
-  });
-
-  iceSlider.addEventListener('input', (e) => {
-    currentIceRpm = parseFloat(e.target.value);
-    currentKine = calculateKinematics(currentSpeed, currentIceRpm);
-    updateUI(currentKine);
-  });
 
   const btnViewLeft = document.getElementById('btn-view-left');
   const btnViewTop = document.getElementById('btn-view-top');
