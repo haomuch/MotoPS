@@ -150,6 +150,7 @@ MotoPS/
 ├── style.css             # 自包含响应式样式表（毛玻璃玻璃拟态、滑块样式与排版）
 ├── app.js                # 核心运动学数学模型、Three.js 机械装配建模与交互逻辑
 ├── site.webmanifest      # PWA 安装清单（名称、主题色与应用图标）
+├── _headers              # Cloudflare Pages 缓存响应头配置
 ├── LICENSE               # MIT 开源协议全文
 ├── assets/               # 网站图标与社交分享资源
 │   ├── favicon.ico           # 传统 Favicon
@@ -191,6 +192,8 @@ npx serve .
 
 ### 方法 3：一键部署到 GitHub Pages
 由于项目完全由静态文件构成，直接在 GitHub 仓库中开启 **Settings -> Pages -> Branch: main / Root**，即可获得全球 CDN 加速的在线 3D 仿真演示站！
+
+> 部署到 Cloudflare Pages 时，根目录的 `_headers` 会自动生效。每次修改 CSS/JS/字体/图片后，请同步递增资源 URL 中的 `?v=3`，以确保用户立即获取到新版本。
 
 ---
 
