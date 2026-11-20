@@ -1,8 +1,10 @@
 # Cloudflare Pages 缓存规则
 # 静态资源 URL 统一带 ?v=3；更新文件后请同步递增版本号。
+# 根路径不会自动生成 ETag，这里手动提供；修改 index.html 后必须同步递增 ETag。
 
 /
-  Cache-Control: public, max-age=0, must-revalidate
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+  ETag: "motops-index-v3"
 
 /index.html
   Cache-Control: public, max-age=0, must-revalidate

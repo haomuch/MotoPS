@@ -193,7 +193,7 @@ npx serve .
 ### 方法 3：一键部署到 GitHub Pages
 由于项目完全由静态文件构成，直接在 GitHub 仓库中开启 **Settings -> Pages -> Branch: main / Root**，即可获得全球 CDN 加速的在线 3D 仿真演示站！
 
-> 部署到 Cloudflare Pages 时，根目录的 `_headers` 会自动生效。每次修改 CSS/JS/字体/图片后，请同步递增资源 URL 中的 `?v=3`，以确保用户立即获取到新版本。
+> 部署到 Cloudflare Pages 时，根目录的 `_headers` 会自动生效。每次修改 CSS/JS/字体/图片后，请同步递增资源 URL 中的 `?v=3`；每次修改 `index.html` 后，请同步递增 `_headers` 中 `/` 的 `ETag`，否则浏览器会继续命中 `304` 并展示旧主页。
 
 ---
 
