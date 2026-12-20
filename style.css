@@ -8,7 +8,7 @@
   font-style: normal;
   font-weight: 300 700;
   font-display: swap;
-  src: local('Inter'), local('Inter Regular'), url('fonts/inter.woff2?v=3') format('woff2');
+  src: local('Inter'), local('Inter Regular'), url('fonts/inter.woff2?v=6') format('woff2');
 }
 
 @font-face {
@@ -16,7 +16,7 @@
   font-style: normal;
   font-weight: 400 700;
   font-display: swap;
-  src: local('JetBrains Mono'), local('JetBrainsMono'), local('Cascadia Code'), url('fonts/jetbrains-mono.woff2?v=3') format('woff2');
+  src: local('JetBrains Mono'), local('JetBrainsMono'), local('Cascadia Code'), url('fonts/jetbrains-mono.woff2?v=6') format('woff2');
 }
 
 /* 全局基底重置与排版规范 */

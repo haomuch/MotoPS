@@ -7,23 +7,23 @@
   <title>双电机功率分流混动摩托车3D模拟</title>
   <meta name="description" content="基于双电机 e-CVT 功率分流机构 (PSD) 的 500cc 级混动摩托车整车运动学 3D 交互仿真系统">
 
-  <!-- 静态资源统一版本号：修改 CSS/JS/字体/图片后递增 ?v=3 -->
+  <!-- 静态资源统一版本号：修改 CSS/JS/字体/图片后递增 ?v=6 -->
   <!-- 网页图标 (标准 Favicon & 针对 iOS Safari 标签页与主屏幕深度适配) -->
-  <link rel="shortcut icon" href="assets/favicon.ico?v=3">
-  <link rel="icon" type="image/x-icon" href="assets/favicon.ico?v=3">
-  <link rel="icon" type="image/png" sizes="16x16" href="assets/favicon-16.png?v=3">
-  <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=3">
-  <link rel="icon" type="image/png" sizes="48x48" href="assets/favicon-48.png?v=3">
-  <link rel="icon" type="image/png" sizes="64x64" href="assets/favicon-64.png?v=3">
-  <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png?v=3">
-  <link rel="icon" type="image/png" sizes="512x512" href="assets/icon.png?v=3">
+  <link rel="shortcut icon" href="assets/favicon.ico?v=6">
+  <link rel="icon" type="image/x-icon" href="assets/favicon.ico?v=6">
+  <link rel="icon" type="image/png" sizes="16x16" href="assets/favicon-16.png?v=6">
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=6">
+  <link rel="icon" type="image/png" sizes="48x48" href="assets/favicon-48.png?v=6">
+  <link rel="icon" type="image/png" sizes="64x64" href="assets/favicon-64.png?v=6">
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png?v=6">
+  <link rel="icon" type="image/png" sizes="512x512" href="assets/icon.png?v=6">
 
   <!-- Apple iOS Safari 专用图标 (180x180 不透明规格，适配 Safari 标签页网格、收藏夹与主屏幕) -->
-  <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=3">
-  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=3">
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=6">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=6">
 
   <!-- Web App Manifest 与 iOS 视窗状态栏主题色 -->
-  <link rel="manifest" href="site.webmanifest?v=3">
+  <link rel="manifest" href="site.webmanifest?v=6">
   <meta name="apple-mobile-web-app-title" content="混动摩托3D">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -34,22 +34,22 @@
   <meta property="og:type" content="website">
   <meta property="og:title" content="双电机功率分流混动摩托车3D模拟">
   <meta property="og:description" content="基于双电机 e-CVT 功率分流机构 (PSD) 的 500cc 级混动摩托车整车运动学 3D 交互仿真系统">
-  <meta property="og:image" content="assets/wechat-share.jpg?v=3">
+  <meta property="og:image" content="assets/wechat-share.jpg?v=6">
   <meta property="og:image:width" content="300">
   <meta property="og:image:height" content="300">
 
   <!-- 本地精简样式表与本地字体库 (无任何外部 Tailwind CDN 或 Google Fonts 外部网络依赖) -->
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=6">
   <!-- Three.js 3D 渲染引擎与轨道控制器 (本地优先离线载入，支持多级 CDN 故障转移) -->
-  <script src="lib/three.min.js?v=3"></script>
-  <script src="lib/OrbitControls.js?v=3"></script>
+  <script src="lib/three.min.js?v=6"></script>
+  <script src="lib/OrbitControls.js?v=6"></script>
 
   <!-- 微信分享自适应绝对路径补全 (彻底杜绝微信爬虫解析相对路径超时转圈) -->
   <script>
     (function () {
       try {
         var base = window.location.origin + window.location.pathname.replace(/\/[^\/]*$/, '/');
-        var fullShareUrl = new URL('assets/wechat-share.jpg?v=3', base).href;
+        var fullShareUrl = new URL('assets/wechat-share.jpg?v=6', base).href;
         var ogImg = document.querySelector('meta[property="og:image"]');
         if (ogImg) ogImg.setAttribute('content', fullShareUrl);
       } catch (e) {}
@@ -61,7 +61,7 @@
 
   <!-- 微信客户端首图抓取隐式锚点 (微信规范: 尺寸>=300x300、体积<32KB、处于渲染树内且不可使用 display:none) -->
   <div style="position: absolute; top: -9999px; left: -9999px; width: 0; height: 0; overflow: hidden; opacity: 0; pointer-events: none;" aria-hidden="true">
-    <img id="wx-share-thumb" src="assets/wechat-share.jpg?v=3" width="300" height="300" alt="双电机功率分流混动摩托车3D模拟" />
+    <img id="wx-share-thumb" src="assets/wechat-share.jpg?v=6" width="300" height="300" alt="双电机功率分流混动摩托车3D模拟" />
   </div>
 
   <div id="canvas-container" class="w-full h-full absolute inset-0 z-0"></div>
@@ -161,7 +161,7 @@
   </div>
 
   <!-- 业务逻辑与 3D 运动学仿真脚本 (已剥离为独立工程文件) -->
-  <script src="app.js?v=3"></script>
+  <script src="app.js?v=6"></script>
 </body>
 
 </html>

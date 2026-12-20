@@ -623,6 +623,8 @@ let sharedChainPinOuterGeo = null;
 
 function getChainGeometries() {
   if (sharedChainPlateGeo && sharedChainRollerGeo && sharedChainPinOuterGeo) return;
+  // 低配初始档位使用精简链板几何（几何一旦创建不可运行时切换，故按初始档位决定）
+  const lowPoly = initialQualityTier !== null && initialQualityTier >= 2;
   const pitch = CHAIN_PITCH;
   const pinR = 0.11;
   const rollerR = 0.21;
@@ -637,29 +639,32 @@ function getChainGeometries() {
   plateShape.lineTo(-pitch / 2, w / 2);
   plateShape.absarc(-pitch / 2, 0, w / 2, Math.PI / 2, -Math.PI / 2, false);
 
-  const h1 = new THREE.Path();
-  h1.absarc(-pitch / 2, 0, pinR * 0.95, 0, Math.PI * 2, true);
-  const h2 = new THREE.Path();
-  h2.absarc(pitch / 2, 0, pinR * 0.95, 0, Math.PI * 2, true);
-  plateShape.holes.push(h1, h2);
+  // 两处销轴孔被半径 0.11 的销轴贯穿遮挡，低配档位省略孔洞不影响可见轮廓
+  if (!lowPoly) {
+    const h1 = new THREE.Path();
+    h1.absarc(-pitch / 2, 0, pinR * 0.95, 0, Math.PI * 2, true);
+    const h2 = new THREE.Path();
+    h2.absarc(pitch / 2, 0, pinR * 0.95, 0, Math.PI * 2, true);
+    plateShape.holes.push(h1, h2);
+  }
 
   // 链板几何被 240 个实例共享（120 外链节 + 120 内链节），是全场景三角面的最大来源。
-  // 链板仅 0.42 宽：关闭倒角（保留锐边）＋ 圆弧细分 12→8，
-  // 单件三角面下降约 75%，肉眼完全无法分辨。
+  // 链板仅 0.42 宽：关闭倒角（保留锐边）＋ 圆弧细分 8/5，
+  // 低配下单件由 278 面降至 88 面，全场景可省约 4.5 万三角面。
   const extrudeSettings = {
     depth: 0.08,
     bevelEnabled: false,
-    curveSegments: 8,
+    curveSegments: lowPoly ? 5 : 8,
     steps: 1
   };
   sharedChainPlateGeo = new THREE.ExtrudeGeometry(plateShape, extrudeSettings);
   sharedChainPlateGeo.center();
 
   // 滚子被销轴贯穿遮挡、销轴半径仅 0.11，分段数减半不影响任何可见轮廓
-  sharedChainRollerGeo = new THREE.CylinderGeometry(rollerR, rollerR, innerGap * 0.96, 10);
+  sharedChainRollerGeo = new THREE.CylinderGeometry(rollerR, rollerR, innerGap * 0.96, lowPoly ? 6 : 10);
   sharedChainRollerGeo.rotateX(Math.PI / 2);
 
-  sharedChainPinOuterGeo = new THREE.CylinderGeometry(pinR, pinR, outerGap + 0.16, 8);
+  sharedChainPinOuterGeo = new THREE.CylinderGeometry(pinR, pinR, outerGap + 0.16, lowPoly ? 6 : 8);
   sharedChainPinOuterGeo.rotateX(Math.PI / 2);
 }
 
@@ -673,6 +678,9 @@ let scene, camera, renderer, controls;
 let assembly, iceGroup, sumpGroup, carrierAssembly, ringGearMesh, sunGear, mg1Group, mg1RotorGroup, mg2Group, mg2Pinion, sumGear, frontSprocket, wheelGroup, outShaftGroup, chainGroup, rearSprocketMesh, chainHitProxy, sprocketCarrier;
 let icePrimaryGear;
 let mainSun = null;
+const fillLights = [];
+let materialLib = null;
+let initialQualityTier = null;
 const planetMeshes = [];
 let chainPathGeom = null;
 let currentKine = null;
@@ -798,6 +806,8 @@ function createChainHitProxy(g) {
 }
 
 function initSceneAndModels() {
+  // MSAA 是 WebGLRenderer 的构造参数，创建后无法切换，必须在建模前确定初始档位
+  initialQualityTier = resolveInitialTier();
   const container = document.getElementById('canvas-container');
   const { w: width, h: height } = getViewportSize();
 
@@ -807,7 +817,11 @@ function initSceneAndModels() {
   camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 2000);
   camera.position.set(25.5, 20, 36);
 
-  renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "high-performance" });
+  renderer = new THREE.WebGLRenderer({
+    antialias: QUALITY_TIERS[initialQualityTier].msaa,
+    alpha: false,
+    powerPreference: "high-performance"
+  });
   renderer.setSize(width, height);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
@@ -863,6 +877,8 @@ function initSceneAndModels() {
   const bottomBounceLight = new THREE.DirectionalLight(0xe2e8f0, 0.65);
   bottomBounceLight.position.set(0, -25, 0);
   scene.add(bottomBounceLight);
+  // 三盏补光按档位逐个关闭：每盏方向光都会进入 MeshStandardMaterial 的片元光照循环
+  fillLights.push(fillLightFront, backLight, bottomBounceLight);
 
   // Floor Grid (地面切线高度由轮胎外半径与后轴高度派生，与 160/60-R17 外径严格贴合)
   const grid = new THREE.GridHelper(100, 100, 0x334155, 0x1e293b);
@@ -906,6 +922,7 @@ function initSceneAndModels() {
       side: THREE.DoubleSide
     })
   };
+  materialLib = materials;
 
   assembly = new THREE.Group();
   scene.add(assembly);
@@ -1877,8 +1894,13 @@ const _chainDummyQuat = new THREE.Quaternion();
 const _chainDummyScale = new THREE.Vector3(1, 1, 1);
 const _chainAxisZ = new THREE.Vector3(0, 0, 1);
 
+let _lastChainDistance = NaN;
+
 function updateChainLinks(distanceTraveled) {
   if (!chainPathGeom || !instancedOuterPlates) return;
+  // 链条静止时（车速为 0 / 副轴停转）跳过 120 节的矩阵重算与 4 组实例缓冲上传
+  if (distanceTraveled === _lastChainDistance) return;
+  _lastChainDistance = distanceTraveled;
   const g = chainPathGeom;
 
   // 链条与小链轮齿槽完全居中闭环解析 (与初始相位对齐共用 computeChainPhaseAlignOffset，保证单一事实来源)
@@ -2307,35 +2329,60 @@ function onWindowResize() {
     // 视口尺寸改变了像素填充量，此前"某档位带不动"的结论不再成立。
     // 清空限制重新评估（档位本身保持不变，不会跳变）。
     perf.autoMinTier = 0;
-    perf.downgradeLocked = false;
+    perf.downgradeLockedUntil = 0;
     perf.badWindows = 0;
     perf.goodWindows = 0;
+    perf.resAdjustUntil = 0;
     perf.cooldownUntil = performance.now() + 1500;
   }
 }
 
 /* ==========================================================================
  * 自适应性能调节器 (Adaptive Performance Governor)
- * 思路：本场景瓶颈是「填充率 + 阴影 Pass」，而非三角面数（全场景仅约 77 个
- * Mesh、链条已走 InstancedMesh）。因此只动态缩放渲染分辨率、阴影贴图精度与
- * 阴影刷新频率，几何/材质/光照全部保持不变 —— 画质损失最小、帧率收益最大。
+ * 思路：实测 198 个 Mesh / 约 12 万三角面 / 5 盏灯，CPU 每帧仅约 0.1ms，
+ * 瓶颈在 GPU：4 盏方向光的 PBR 片元计算 + MSAA + 高 DPR 填充 + 阴影 Pass。
+ * 高档位保留完整光照，低档位逐级削减 MSAA / DPR / 补光 / 凹凸贴图 / 阴影，
+ * 这些开关参与着色器编译，只在跨档位时统一重编译一次材质。
+ * 分辨率则在档位内闭环微调（resFloor~resCeil）：优先把省下的填充率余量换成清晰度，
+ * 只有降到下限仍掉帧才降档，避免开关反复重编译。
  * ========================================================================== */
 
 const QUALITY_TIERS = [
-  // 档位 0：满画质（原始设定）
-  { label: '高画质', resScale: 1.00, shadowSize: 2048, shadowInterval: 1, softShadow: true, fpsCap: 0 },
-  // 档位 1：分辨率轻微下调（肉眼几乎无差别），阴影隔帧刷新 + 半精度
-  { label: '均衡', resScale: 0.85, shadowSize: 1024, shadowInterval: 2, softShadow: true, fpsCap: 0 },
-  // 档位 2：分辨率明显下调（仍保留 MSAA，边缘可接受），关闭毛玻璃实时模糊
-  { label: '流畅', resScale: 0.72, shadowSize: 1024, shadowInterval: 3, softShadow: false, fpsCap: 60 },
-  // 档位 3：最低负载，仅在确证降档有效时才会到达
-  { label: '极简', resScale: 0.60, shadowSize: 512, shadowInterval: 4, softShadow: false, fpsCap: 60 }
+  // 档位 0：满画质（原始设定，4 盏方向光 + MSAA + 软阴影 + 凹凸贴图）
+  {
+    label: '高画质', resScale: 1.00, resFloor: 1.00, resCeil: 1.00, maxPixelRatio: 2, fpsCap: 0,
+    shadowSize: 2048, shadowInterval: 1, softShadow: true, shadows: true,
+    msaa: true, fillLights: 3, bumpMap: true, anisotropy: 8
+  },
+  // 档位 1：分辨率轻微下调，阴影隔帧刷新 + 半精度
+  {
+    label: '均衡', resScale: 0.95, resFloor: 0.85, resCeil: 1.00, maxPixelRatio: 1.5, fpsCap: 0,
+    shadowSize: 1024, shadowInterval: 2, softShadow: true, shadows: true,
+    msaa: true, fillLights: 3, bumpMap: true, anisotropy: 4
+  },
+  // 档位 2：关闭 MSAA/毛玻璃/凹凸贴图，只留 1 盏补光（方向光 4→2）
+  {
+    label: '流畅', resScale: 0.90, resFloor: 0.70, resCeil: 1.15, maxPixelRatio: 1.25, fpsCap: 60,
+    shadowSize: 512, shadowInterval: 4, softShadow: false, shadows: true,
+    msaa: false, fillLights: 1, bumpMap: false, anisotropy: 1
+  },
+  // 档位 3：最低负载，彻底关闭阴影 Pass 与全部补光（方向光 4→1）
+  // resCeil > 1 可在无 MSAA 时提供轻度超采样，兼作边缘抗锯齿
+  {
+    label: '极简', resScale: 0.85, resFloor: 0.60, resCeil: 1.15, maxPixelRatio: 1, fpsCap: 60,
+    shadowSize: 512, shadowInterval: 4, softShadow: false, shadows: false,
+    msaa: false, fillLights: 0, bumpMap: false, anisotropy: 1
+  }
 ];
 
 const perf = {
   tier: 0,
   locked: false,        // 由 URL ?q= 手动锁定
   resScale: 1,
+  resFloor: 1,
+  resCeil: 1,
+  resAdjustUntil: 0,   // 分辨率微调冷却，避免频繁重建 framebuffer
+  maxPixelRatio: 2,
   fpsCap: 0,
   shadowInterval: 1,
   frameId: 0,
@@ -2352,8 +2399,11 @@ const perf = {
   controlsDirtyUntil: 0,
   verifyPending: false,
   verifyBaseline: 0,
-  downgradeLocked: false,
-  autoMinTier: 0        // 已被证实"带不动"的最高画质档位，自动升档不得越界
+  downgradeLockedUntil: 0, // 降档收益不足时的限时冷却（不再是永久锁死）
+  autoMinTier: 0,       // 已被证实"带不动"的最高画质档位，自动升档不得越界
+  refreshRate: 60,      // 由 rAF 间隔估计的屏幕刷新率，用于归一化掉帧阈值
+  rafLastTs: 0,
+  rafGaps: []
 };
 
 function getViewportSize() {
@@ -2365,7 +2415,8 @@ function getViewportSize() {
 }
 
 function getBasePixelRatio() {
-  return Math.min(window.devicePixelRatio || 1, 2);
+  // 高 DPI 屏上的低配机器必须限制 DPR，否则 resScale 的降档效果会被 2x DPR 抵消
+  return Math.min(window.devicePixelRatio || 1, perf.maxPixelRatio);
 }
 
 function applyResolution() {
@@ -2373,6 +2424,16 @@ function applyResolution() {
   const size = getViewportSize();
   renderer.setPixelRatio(getBasePixelRatio() * perf.resScale);
   renderer.setSize(size.w, size.h);
+}
+
+// 档位内分辨率微调：只重建 framebuffer，不触发材质重编译
+function setResScale(value) {
+  const next = Math.max(perf.resFloor, Math.min(perf.resCeil, value));
+  if (Math.abs(next - perf.resScale) < 0.001) return false;
+  perf.resScale = next;
+  applyResolution();
+  perf.forceRender = true;
+  return true;
 }
 
 function refreshShadowMaterials() {
@@ -2389,10 +2450,15 @@ function applyTier(tier) {
   const t = QUALITY_TIERS[tier];
   perf.tier = tier;
   perf.resScale = t.resScale;
+  perf.resFloor = t.resFloor;
+  perf.resCeil = t.resCeil;
+  perf.resAdjustUntil = 0;
+  perf.maxPixelRatio = t.maxPixelRatio;
   perf.fpsCap = t.fpsCap;
   perf.shadowInterval = t.shadowInterval;
   perf.forceRender = true;
 
+  let shaderChanged = false;
   applyResolution();
 
   if (renderer && mainSun) {
@@ -2405,12 +2471,42 @@ function applyTier(tier) {
       mainSun.shadow.mapSize.height = t.shadowSize;
     }
     const wantType = t.softShadow ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
-    const typeChanged = renderer.shadowMap.type !== wantType;
-    renderer.shadowMap.type = wantType;
+    if (renderer.shadowMap.type !== wantType) {
+      renderer.shadowMap.type = wantType;
+      shaderChanged = true;
+    }
+    if (renderer.shadowMap.enabled !== t.shadows) {
+      renderer.shadowMap.enabled = t.shadows;
+      shaderChanged = true;
+    }
     renderer.shadowMap.needsUpdate = true;
-    // 阴影过滤类型参与着色器编译，切换后必须重编译材质，否则沿用旧阴影采样代码
-    if (typeChanged) refreshShadowMaterials();
   }
+
+  // 每盏方向光都会进入 MeshStandardMaterial 的片元光照循环，低档位逐个关闭
+  fillLights.forEach((light, i) => {
+    const visible = i < t.fillLights;
+    if (light.visible !== visible) {
+      light.visible = visible;
+      shaderChanged = true;
+    }
+  });
+
+  // 轮胎凹凸贴图每像素额外做多次纹理采样；各向异性过滤同样按档位收敛
+  if (materialLib && materialLib.rubber) {
+    const rubber = materialLib.rubber;
+    const bump = t.bumpMap ? rubber.map : null;
+    if (rubber.bumpMap !== bump) {
+      rubber.bumpMap = bump;
+      shaderChanged = true;
+    }
+    if (rubber.map && rubber.map.anisotropy !== t.anisotropy) {
+      rubber.map.anisotropy = t.anisotropy;
+      rubber.map.needsUpdate = true;
+    }
+  }
+
+  // 阴影类型/开关、方向光数量、凹凸贴图均参与 program 编译，跨档位时统一重编译一次
+  if (shaderChanged) refreshShadowMaterials();
 
   // 低档位关闭毛玻璃背景模糊（叠在逐帧重绘的画布上，合成开销极高）
   if (document.body) {
@@ -2437,17 +2533,25 @@ function detectInitialTier() {
   const gpu = detectGpuName();
   const cores = navigator.hardwareConcurrency || 4;
   const mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+  const weakGpu = /UHD|HD Graphics|Mali|Adreno|PowerVR|SwiftShader|llvmpipe|Software|Basic Render/i.test(gpu);
   let score = 0;
   if (cores <= 4) score += 1;
   if (cores <= 2) score += 1;
   if (mobile) score += 1;
-  if (/Intel|UHD|HD Graphics|Iris|Mali|Adreno|PowerVR|SwiftShader|llvmpipe|Software|Basic Render/i.test(gpu)) score += 1;
+  // 集显 / 软件渲染是填充率瓶颈的主因，权重需高于"CPU 核数少"，
+  // 否则 4 核 Intel UHD 只会落到档位 1（仍带 1024 软阴影 + 毛玻璃实时模糊）
+  if (weakGpu) score += 2;
+  else if (/Intel|Iris/i.test(gpu)) score += 1;
+  if (navigator.deviceMemory && navigator.deviceMemory <= 4) score += 1;
+  // 浏览器禁用 WEBGL_debug_renderer_info 时拿不到 GPU 名，低核数机器按保守策略处理
+  if (!gpu && cores <= 4) score += 1;
   if (score >= 3) return 2;
   if (score >= 1) return 1;
   return 0;
 }
 
-function initPerformanceGovernor() {
+// 初始档位需在创建 WebGLRenderer 之前确定（MSAA 不可运行时切换）
+function resolveInitialTier() {
   const param = new URLSearchParams(window.location.search).get('q');
   let start = detectInitialTier();
   if (param !== null) {
@@ -2457,7 +2561,15 @@ function initPerformanceGovernor() {
       perf.locked = true;
     }
   }
+  return start;
+}
+
+function initPerformanceGovernor() {
+  const start = initialQualityTier !== null ? initialQualityTier : resolveInitialTier();
   applyTier(start);
+  // 硬件探测判定的低配初始档位即自动升档下限：否则高刷屏上 fps≈70 (>58) 会被
+  // 误判为"流畅"，一路升回档位 0，再掉帧降档并反复触发材质重编译
+  if (!perf.locked) perf.autoMinTier = start;
 
   // 阴影改为按需更新：静止时彻底跳过 Shadow Pass，旋转时按档位隔帧刷新
   renderer.shadowMap.autoUpdate = false;
@@ -2472,7 +2584,7 @@ function initPerformanceGovernor() {
 
   const now = performance.now();
   perf.windowStart = now;
-  perf.cooldownUntil = now + 2000; // 跳过首帧着色器编译/纹理上传造成的假性掉帧
+  perf.cooldownUntil = now + 1000; // 跳过首帧着色器编译/纹理上传造成的假性掉帧
 
   document.addEventListener('visibilitychange', () => {
     perf.paused = document.hidden;
@@ -2509,7 +2621,12 @@ function initPerformanceGovernor() {
         textures: renderer.info.memory.textures,
         fps: Math.round(perf.fps),
         tier: perf.tier,
-        pixelRatio: renderer.getPixelRatio()
+        pixelRatio: renderer.getPixelRatio(),
+        resScale: perf.resScale,
+        resFloor: perf.resFloor,
+        resCeil: perf.resCeil,
+        refreshRate: perf.refreshRate,
+        fpsCap: perf.fpsCap
       };
     },
     // 静态几何合并收益评估：统计真实 mesh 数、投影体数、三角面数，
@@ -2547,6 +2664,25 @@ function markFrameSkipped() {
   perf.windowDirty = true;
 }
 
+// rAF 间隔在主动跳帧时仍按屏幕刷新率触发，故用其估计真实刷新率。
+// 固定 55/58 阈值只适用于 60Hz 屏：144Hz 屏上跑 70fps 已明显卡顿却会被判为"好窗口"。
+function sampleRefreshRate(now) {
+  if (perf.rafLastTs > 0) {
+    const gap = now - perf.rafLastTs;
+    // 过滤掉卡顿造成的长间隔与后台节流，只保留可信的刷新节拍
+    if (gap >= 5 && gap <= 40) {
+      perf.rafGaps.push(gap);
+      if (perf.rafGaps.length > 40) perf.rafGaps.shift();
+      if (perf.rafGaps.length >= 12) {
+        const sorted = perf.rafGaps.slice().sort((a, b) => a - b);
+        const median = sorted[sorted.length >> 1];
+        perf.refreshRate = Math.max(60, Math.round(1000 / median / 5) * 5);
+      }
+    }
+  }
+  perf.rafLastTs = now;
+}
+
 function perfSampleFrame(now) {
   perf.framesInWindow++;
   const elapsed = now - perf.windowStart;
@@ -2574,28 +2710,53 @@ function perfSampleFrame(now) {
   }
 
   if (perf.verifyPending) {
+    // 既然已降档，就不允许自动升回更高档位，避免升↔降抖动（每次还伴随材质重编译卡顿）
+    perf.autoMinTier = Math.max(perf.autoMinTier, perf.tier);
     if (fps < perf.verifyBaseline + 2) {
-      // 降档后帧率无实质提升：瓶颈不在可调参数上，停止继续降档
-      perf.downgradeLocked = true;
-    } else {
-      // 降档确实有效：把更高质量的档位永久标记为"带不动"，
-      // 否则升档回去必然再掉帧，造成升↔降反复抖动（每次还伴随材质重编译卡顿）
-      perf.autoMinTier = perf.tier;
+      // 单档降幅很小(如 20→21fps) 时收益不足 2fps 是常态，只能限时冷却后再试下一档。
+      // 旧逻辑在此永久锁死降档，导致低性能机器卡在中高档，永远到不了关闭毛玻璃/软阴影的低档位。
+      perf.downgradeLockedUntil = now + 2000;
     }
     perf.verifyPending = false;
   }
 
-  // 60Hz 屏上跑不满 55 就已经能感觉到不流畅，故降档阈值取 55 而非 45
-  if (fps < 55) { perf.badWindows++; perf.goodWindows = 0; }
-  else if (fps > 58) { perf.goodWindows++; perf.badWindows = 0; }
+  // 阈值按"实际目标帧率"归一：高刷屏上档位 2/3 有 60fps 上限，
+  // 必须以 fpsCap 为目标，否则 fps 永远达不到 144*0.97，会被误判为持续掉帧且无法升分辨率
+  const target = perf.fpsCap > 0 ? Math.min(perf.fpsCap, perf.refreshRate) : perf.refreshRate;
+  const badBelow = target * 0.92;
+  const goodAbove = target * 0.97;
+
+  // 分辨率在档位内闭环微调：有余量优先换清晰度，掉帧则快速回落；
+  // 每次调整后冷却，且本窗口不参与档位切换判定（避免重复触发材质重编译）
+  if (now >= perf.resAdjustUntil) {
+    if (fps > goodAbove && perf.resScale < perf.resCeil - 0.001) {
+      if (setResScale(perf.resScale + 0.08)) {
+        perf.resAdjustUntil = now + 1500;
+        perf.badWindows = 0;
+        perf.goodWindows = 0;
+        return;
+      }
+    } else if (fps < badBelow && perf.resScale > perf.resFloor + 0.001) {
+      if (setResScale(perf.resScale - 0.12)) {
+        perf.resAdjustUntil = now + 800;
+        perf.badWindows = 0;
+        perf.goodWindows = 0;
+        return;
+      }
+    }
+  }
+
+  if (fps < badBelow) { perf.badWindows++; perf.goodWindows = 0; }
+  else if (fps > goodAbove) { perf.goodWindows++; perf.badWindows = 0; }
   else { perf.badWindows = 0; perf.goodWindows = 0; }
 
-  if (perf.badWindows >= 2 && perf.tier < QUALITY_TIERS.length - 1 && !perf.downgradeLocked) {
+  // 初始冷却已过滤掉着色器编译造成的假性掉帧，一个坏窗口即可降档，缩短低端机满负载卡顿时间
+  if (perf.badWindows >= 1 && perf.tier < QUALITY_TIERS.length - 1 && now >= perf.downgradeLockedUntil) {
     perf.verifyPending = true;
     perf.verifyBaseline = fps;
     applyTier(perf.tier + 1);
     perf.badWindows = 0;
-    perf.cooldownUntil = now + 1500;
+    perf.cooldownUntil = now + 800;
   } else if (perf.goodWindows >= 6 && perf.tier > perf.autoMinTier) {
     applyTier(perf.tier - 1);
     perf.goodWindows = 0;
@@ -2639,6 +2800,7 @@ function animate() {
   requestAnimationFrame(animate);
 
   const now = performance.now();
+  sampleRefreshRate(now);
 
   // 页面切到后台：彻底停止渲染与物理步进
   if (perf.paused) { clock.getDelta(); markFrameSkipped(); return; }

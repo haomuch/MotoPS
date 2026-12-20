@@ -1,5 +1,5 @@
 # Cloudflare Pages 缓存规则
-# 静态资源 URL 统一带 ?v=3；更新文件后请同步递增版本号。
+# 静态资源 URL 统一带 ?v=6；更新文件后请同步递增版本号。
 
 /
   Cache-Control: public, max-age=0, must-revalidate
