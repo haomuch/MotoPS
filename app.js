@@ -2532,21 +2532,17 @@ function detectGpuName() {
 function detectInitialTier() {
   const gpu = detectGpuName();
   const cores = navigator.hardwareConcurrency || 4;
-  const mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
-  const weakGpu = /UHD|HD Graphics|Mali|Adreno|PowerVR|SwiftShader|llvmpipe|Software|Basic Render/i.test(gpu);
+  // 软件渲染是明确的低性能信号；Intel 集显和移动 GPU 涵盖大量性能足够的新型号，
+  // 不应仅凭厂商/设备类型在启动时直接降低画质。
+  if (/SwiftShader|llvmpipe|Software|Basic Render/i.test(gpu)) return 2;
+
   let score = 0;
   if (cores <= 4) score += 1;
   if (cores <= 2) score += 1;
-  if (mobile) score += 1;
-  // 集显 / 软件渲染是填充率瓶颈的主因，权重需高于"CPU 核数少"，
-  // 否则 4 核 Intel UHD 只会落到档位 1（仍带 1024 软阴影 + 毛玻璃实时模糊）
-  if (weakGpu) score += 2;
-  else if (/Intel|Iris/i.test(gpu)) score += 1;
   if (navigator.deviceMemory && navigator.deviceMemory <= 4) score += 1;
-  // 浏览器禁用 WEBGL_debug_renderer_info 时拿不到 GPU 名，低核数机器按保守策略处理
-  if (!gpu && cores <= 4) score += 1;
+  // 仅在多个独立硬件指标都偏低时预先降档；运行时会再根据实际帧率调整。
   if (score >= 3) return 2;
-  if (score >= 1) return 1;
+  if (score >= 2) return 1;
   return 0;
 }
 
@@ -2723,20 +2719,24 @@ function perfSampleFrame(now) {
   // 阈值按"实际目标帧率"归一：高刷屏上档位 2/3 有 60fps 上限，
   // 必须以 fpsCap 为目标，否则 fps 永远达不到 144*0.97，会被误判为持续掉帧且无法升分辨率
   const target = perf.fpsCap > 0 ? Math.min(perf.fpsCap, perf.refreshRate) : perf.refreshRate;
-  const badBelow = target * 0.92;
+  const badBelow = target * 0.90;
   const goodAbove = target * 0.97;
+
+  if (fps < badBelow) { perf.badWindows++; perf.goodWindows = 0; }
+  else if (fps > goodAbove) { perf.goodWindows++; perf.badWindows = 0; }
+  else { perf.badWindows = 0; perf.goodWindows = 0; }
 
   // 分辨率在档位内闭环微调：有余量优先换清晰度，掉帧则快速回落；
   // 每次调整后冷却，且本窗口不参与档位切换判定（避免重复触发材质重编译）
   if (now >= perf.resAdjustUntil) {
-    if (fps > goodAbove && perf.resScale < perf.resCeil - 0.001) {
+    if (perf.goodWindows >= 1 && perf.resScale < perf.resCeil - 0.001) {
       if (setResScale(perf.resScale + 0.08)) {
         perf.resAdjustUntil = now + 1500;
         perf.badWindows = 0;
         perf.goodWindows = 0;
         return;
       }
-    } else if (fps < badBelow && perf.resScale > perf.resFloor + 0.001) {
+    } else if (perf.badWindows >= 2 && perf.resScale > perf.resFloor + 0.001) {
       if (setResScale(perf.resScale - 0.12)) {
         perf.resAdjustUntil = now + 800;
         perf.badWindows = 0;
@@ -2746,12 +2746,9 @@ function perfSampleFrame(now) {
     }
   }
 
-  if (fps < badBelow) { perf.badWindows++; perf.goodWindows = 0; }
-  else if (fps > goodAbove) { perf.goodWindows++; perf.badWindows = 0; }
-  else { perf.badWindows = 0; perf.goodWindows = 0; }
-
-  // 初始冷却已过滤掉着色器编译造成的假性掉帧，一个坏窗口即可降档，缩短低端机满负载卡顿时间
-  if (perf.badWindows >= 1 && perf.tier < QUALITY_TIERS.length - 1 && now >= perf.downgradeLockedUntil) {
+  // 单次卡顿不足以触发画质变化；连续低于目标帧率约 10% 才先降分辨率，
+  // 连续三个采样窗口仍无法维持时才切换更低的画质档位。
+  if (perf.badWindows >= 3 && perf.tier < QUALITY_TIERS.length - 1 && now >= perf.downgradeLockedUntil) {
     perf.verifyPending = true;
     perf.verifyBaseline = fps;
     applyTier(perf.tier + 1);
