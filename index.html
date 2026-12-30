@@ -162,6 +162,16 @@
 
   <!-- 业务逻辑与 3D 运动学仿真脚本 (已剥离为独立工程文件) -->
   <script src="app.js?v=6"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('./service-worker.js')
+          .catch(function (error) {
+            console.error('[MotoPS] Service Worker 注册失败:', error);
+          });
+      });
+    }
+  </script>
 </body>
 
 </html>

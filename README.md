@@ -28,7 +28,7 @@
    - 梯形近似外齿、内齿与双联齿圈程序化建模，配有同色系旋转定位 Marker 阵列，清晰辨识转速与自转方向；
    - 基于 4 组 `InstancedMesh`（外链板 / 内链板 / 滚子 / 销轴）实例化渲染 120 节链条，Draw Call 由数百次降至 4 次；
    - 弧长 UV 映射与交错刀刃花纹 160/60-R17 宽胎、通风打孔金属刹车盘与铝合金双摇臂。
-3. **默认全本地加载（Offline-First）**：内置离线版 Three.js、OrbitControls 以及本地英文字体（Inter / JetBrains Mono），双击即可秒开；仅当本地 `lib/` 缺失时才启用 CDN 故障转移。
+3. **默认全本地加载（Offline-First）**：内置离线版 Three.js、OrbitControls 以及本地英文字体（Inter / JetBrains Mono），双击即可秒开；仅当本地 `lib/` 缺失时才启用 CDN 故障转移。通过 HTTPS 或 localhost 访问时，Service Worker 会先从长期本地缓存加载页面和静态资源，再在后台校验服务器版本并更新缓存；更新后的内容在下次刷新时生效。
 4. **爆炸图透视与多视角**：支持左侧投影、俯视投影与 3D 透视一键平滑运镜切换，以及轴向平滑展开的机械爆炸图模式（MG2 另沿 Y 向分离）。
 5. **全平台适配**：针对桌面端与移动端触控优化，支持横屏双列紧凑控制仪表台与微信 Open Graph 分享协议。
 
@@ -193,7 +193,7 @@ npx serve .
 ### 方法 3：一键部署到 GitHub Pages
 由于项目完全由静态文件构成，直接在 GitHub 仓库中开启 **Settings -> Pages -> Branch: main / Root**，即可获得全球 CDN 加速的在线 3D 仿真演示站！
 
-> 部署到 Cloudflare Pages 时，根目录的 `_headers` 会自动生效。每次修改 CSS/JS/字体/图片后，请同步递增资源 URL 中的 `?v=6`，以确保用户立即获取到新版本。
+> 部署到 Cloudflare Pages 时，根目录的 `_headers` 会自动生效。Service Worker 需在 HTTPS（或 localhost）下运行。每次修改 CSS/JS/字体/图片后，仍建议同步递增资源 URL 中的 `?v=6`；Service Worker 会忽略查询参数区分缓存项，并在页面请求时重新校验服务器版本。
 
 ---
 
